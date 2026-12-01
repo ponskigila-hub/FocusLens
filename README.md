@@ -1,6 +1,92 @@
 # FocusLens
 
-FocusLens adalah proyek COMP6826001 yang meneliti estimasi empat tingkat engagement teranotasi dari klip video DAiSEE. Video RGB menjadi input model dan CSV menyediakan label. Target penggunaan aplikasi adalah refleksi belajar sukarela.
+FocusLens adalah proyek akhir Deep Learning COMP6826001 BINUS (2026/2027). Proyek ini menguji apakah model video dapat memperkirakan empat tingkat engagement yang dianotasi dalam DAiSEE. Aplikasi yang direncanakan akan menerima unggahan video atau input webcam dan menampilkan perkiraan engagement serta ringkasan sesi untuk refleksi belajar sukarela.
+
+Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, motivasi, dan pemahaman siswa memerlukan pengukuran tersendiri. Fokus penggunaan aplikasi adalah refleksi pribadi, dengan keputusan akademik di luar cakupan proyek.
+
+## Progres saat ini
+
+**Phase 2 — Dataset Engineering, audit metadata selesai** · Pembaruan 1 Desember 2026
+
+Audit lokal menemukan 9.067 video. Sebanyak 8.985 video memiliki label yang dapat dipakai berdasarkan pemeriksaan metadata, dengan 82 video Test tanpa label dan 1 entri Train yang file videonya hilang. Pemeriksaan ID peserta dan ID klip menemukan nol irisan antar-split. Status kelayakan ini masih menunggu verifikasi decoding dan duplikasi isi video.
+
+**Pekerjaan berikutnya** adalah memeriksa duplikasi isi video dan menjalankan uji preprocessing serta cache pada subset Train/Validation di CPU. Training penuh direncanakan di GPU anggota tim setelah pipeline lolos uji lokal.
+
+## Pipeline yang direncanakan
+
+| Langkah | Input dan proses | Keluaran |
+|---|---|---|
+| Audit dan pembagian data | Cocokkan klip dengan label, pertahankan split peserta resmi, dan periksa integritas video. CSV split menjadi sumber utama dan `AllLabels.csv` menjadi cadangan untuk Train/Validation. | Manifest dengan path relatif, sumber label, status per klip, dan ringkasan audit. |
+| Eksplorasi data | Ukur distribusi kelas, jumlah peserta, durasi, FPS, resolusi, dan keberhasilan deteksi wajah. | Tabel serta grafik EDA dan catatan pengecualian. |
+| Preprocessing dan cache | Sampling seragam 16 frame, deteksi serta crop wajah, penanganan frame bermasalah, dan resize RGB ke 112 × 112 sebagai konfigurasi awal. | Cache sekuens `uint8` dan input model berbentuk `[batch, frames, channels, height, width]`. |
+| Training dan validasi | Bandingkan Custom CNN, MobileNetV3-Small, dan MobileNetV3-Small + LSTM. Terapkan augmentasi konsisten antar-frame hanya saat training. Pilih konfigurasi dan checkpoint dari validation. | Kurva loss dan metrik, konfigurasi eksperimen, serta checkpoint yang bisa dilanjutkan. |
+| Evaluasi | Gunakan test setelah konfigurasi dikunci. Ukur macro-F1, recall per kelas, confusion matrix, ketahanan terhadap perubahan visual, dan biaya komputasi. | Perbandingan performa, analisis kesalahan, dan dasar pemilihan model aplikasi. |
+| Aplikasi | Jalankan preprocessing yang kompatibel dan inferensi dari checkpoint terlatih melalui Streamlit. Ukur latensi CPU dan evaluasi alur dengan pengguna yang bersedia. | Perkiraan engagement, ringkasan sesi, dan bukti evaluasi praktis. |
+
+Model menerima frame RGB. CSV menyediakan label dan metadata pendukung. Target Engagement memakai empat label DAiSEE asli, yaitu `0` Very Low, `1` Low, `2` High, dan `3` Very High.
+
+### Rencana eksperimen
+
+| ID | Model | Augmentasi | Loss berbobot | Backbone |
+|---|---|---|---|---|
+| B0 | Custom CNN + temporal mean pooling | Tidak | Tidak | Dilatih dari awal |
+| E1 | Custom CNN + temporal mean pooling | Ya | Tidak | Dilatih dari awal |
+| E2 | MobileNetV3-Small + temporal mean pooling | Ya | Tidak | Pretrained, dibekukan |
+| E3 | MobileNetV3-Small + LSTM | Ya | Tidak | Pretrained, dibekukan |
+| E4 | MobileNetV3-Small + LSTM | Ya | Ya | Pretrained, dibekukan |
+| E5 | MobileNetV3-Small + LSTM | Ya | Ya | Pretrained, fine-tuning parsial |
+
+B0–E1 menguji augmentasi, E2–E3 menguji agregasi temporal, E3–E4 menguji loss berbobot, dan E4–E5 menguji fine-tuning parsial. E1–E2 membandingkan dua pendekatan yang berbeda dalam arsitektur dan inisialisasi. Bobot kelas akan dihitung dari label Train.
+
+## Checklist per fase
+
+Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan audit, checkpoint, atau hasil eksperimen.
+
+### Phase 1 — Project Initialization · Sebagian selesai
+
+- [x] Tinjau brief tugas dan gunakan rubrik BINUS 2026/2027.
+- [x] Verifikasi Python 3.11.9 dan dependensi audit di lingkungan lokal CPU.
+- [x] Buat README, catatan status, dan log penggunaan AI.
+- [ ] Finalisasi konfigurasi proyek dan panduan setup yang bisa direproduksi di Windows dan Colab.
+- [ ] Verifikasi PyTorch CPU lokal serta kompatibilitas CUDA dan VRAM pada mesin training anggota tim.
+
+### Phase 2 — Dataset Engineering · Sedang berjalan
+
+- [x] Temukan klip dan label DAiSEE dari tiga split resmi.
+- [x] Buat manifest, catat sumber label dan pengecualian, serta cek irisan ID peserta dan klip.
+- [x] Uji aturan manifest dan verifikasi bahwa audit ulang menghasilkan output identik.
+- [ ] Periksa duplikasi isi video dan kegagalan decoding.
+- [ ] Buat EDA dan notebook penelitian awal.
+- [ ] Implementasikan sampling frame, deteksi wajah, penanganan frame bermasalah, serta cache berversi.
+- [ ] Jalankan tes preprocessing dan verifikasi baca-tulis cache pada subset CPU.
+
+### Phase 3 — Deep Learning · Belum dimulai
+
+- [ ] Implementasikan Custom CNN, MobileNetV3-Small, dan MobileNetV3-Small + LSTM.
+- [ ] Siapkan konfigurasi B0–E5, loss berbobot, checkpoint, dan resume training.
+- [ ] Jalankan satu langkah training B0 pada subset di CPU.
+- [ ] Ukur durasi dan batch size lewat pilot training di GPU, lalu jalankan B0–E5.
+
+### Phase 4 — Evaluation · Belum dimulai
+
+- [ ] Analisis kurva train/validation, overfitting, dan hasil test setelah konfigurasi dikunci.
+- [ ] Bandingkan macro-F1 dan recall per kelas, analisis pola kesalahan, dan buat contoh Grad-CAM.
+- [ ] Uji robustness dan ukur latensi, memori, ukuran model, serta waktu training.
+- [ ] Pilih model deployment berdasarkan trade-off dan ekspor checkpoint.
+
+### Phase 5 — Application · Belum dimulai
+
+- [ ] Integrasikan checkpoint dan preprocessing ke aplikasi Streamlit.
+- [ ] Implementasikan inferensi video unggahan dan webcam, pemeriksaan kualitas input, serta ringkasan sesi.
+- [ ] Uji inferensi pada laptop CPU dan validasi alur aplikasi.
+- [ ] Kumpulkan bukti evaluasi praktis bersama pengguna yang bersedia.
+
+### Phase 6 — Documentation and Verification · Belum dimulai
+
+- [ ] Lengkapi panduan menjalankan training, evaluasi, dan aplikasi.
+- [ ] Susun laporan teknis sesuai rubrik 2026/2027 dengan hasil eksperimen dan evaluasi praktis.
+- [ ] Finalisasi log penggunaan AI dan bukti verifikasi hasil bantuannya.
+- [ ] Verifikasi reproduksibilitas dan inferensi dari checkpoint, lalu cocokkan kedua deliverable dengan rubrik.
 
 ## Menjalankan audit di Windows
 
@@ -12,5 +98,7 @@ Jalankan dari root FocusLens. Audit memakai pustaka standar Python dan sudah dij
 ```
 
 Susunan input yang diharapkan adalah `data/raw/DAiSEE/DataSet` dan `data/raw/DAiSEE/Labels`. Gunakan `--root` jika dataset berada di lokasi lain. Gunakan `--output` untuk mengganti direktori hasil. Audit menyimpan `manifest.csv` dan `summary.json` secara lokal di `data/processed/audit`.
+
+Anggota tim perlu menyiapkan salinan DAiSEE sendiri sesuai ketentuan akses dataset. Folder `data/` dan virtual environment lokal diabaikan Git. [Sumber resmi DAiSEE](https://people.iith.ac.in/vineethnb/resources/daisee/)
 
 Lihat [status proyek dan keputusan audit](docs/Project_Status.md) serta [log penggunaan AI](docs/AI_Usage_Log.md).
