@@ -6,13 +6,13 @@ Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, mot
 
 ## Progres saat ini
 
-**Phase 2 — Dataset Engineering, audit decoding dan EDA awal selesai** · Pembaruan 1 Desember 2026
+**Phase 3 — Deep Learning, baseline B0 lulus uji CPU** · Pembaruan 1 Desember 2026
 
 Audit lokal menemukan 9.067 video. Sebanyak 8.985 video lolos pemeriksaan metadata. Ada 82 video Test tanpa label dan 1 entri Train dengan file video hilang. Tidak ditemukan irisan ID peserta dan klip antar-split maupun file video dengan SHA-256 identik. Uji CPU berhasil mendekode dan memverifikasi cache untuk 24 klip Train/Validation.
 
 Semua 9.067 video yang tersedia lolos decoding pada frame awal, tengah, dan akhir. Hasil ini mencakup tiga posisi per video. EDA dan notebook awal sudah tersedia.
 
-**Pekerjaan berikutnya** adalah finalisasi preprocessing dan cache produksi. Cache pilot tersedia untuk uji satu langkah training B0 setelah PyTorch CPU disiapkan. Training penuh direncanakan di GPU anggota tim.
+**Pekerjaan berikutnya** adalah pilot training B0 di GPU anggota tim. Cache penuh dan training skala eksperimen masih menunggu. Ikuti [panduan handoff GPU](docs/GPU_Handoff.md).
 
 ## Pipeline yang direncanakan
 
@@ -52,7 +52,7 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [ ] Finalisasi konfigurasi proyek dan panduan setup yang bisa direproduksi di Windows dan Colab.
 - [ ] Verifikasi PyTorch CPU lokal serta kompatibilitas CUDA dan VRAM pada mesin training anggota tim.
 
-### Phase 2 — Dataset Engineering · Sedang berjalan
+### Phase 2 — Dataset Engineering · Pipeline teruji pada subset
 
 - [x] Temukan klip dan label DAiSEE dari tiga split resmi.
 - [x] Buat manifest, catat sumber label dan pengecualian, serta cek irisan ID peserta dan klip.
@@ -61,13 +61,15 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Uji decoding, sampling frame, crop wajah, dan baca-tulis cache pada subset CPU.
 - [x] Periksa decoding tiga posisi di seluruh video yang tersedia.
 - [x] Buat EDA dan notebook penelitian awal.
-- [ ] Siapkan preprocessing dan cache versi produksi berdasarkan hasil audit dan uji subset.
+- [x] Buat cache berversi yang bisa melanjutkan pemrosesan dan mencatat status per klip.
+- [ ] Buat cache Train/Validation penuh dan audit pengecualian per kelas.
 
-### Phase 3 — Deep Learning · Belum dimulai
+### Phase 3 — Deep Learning · Sedang berjalan
 
-- [ ] Implementasikan Custom CNN, MobileNetV3-Small, dan MobileNetV3-Small + LSTM.
+- [x] Implementasikan Custom CNN baseline B0 dengan temporal mean pooling.
+- [ ] Implementasikan MobileNetV3-Small dan MobileNetV3-Small + LSTM.
 - [ ] Siapkan konfigurasi B0–E5, loss berbobot, checkpoint, dan resume training.
-- [ ] Jalankan satu langkah training B0 pada subset di CPU.
+- [x] Jalankan satu langkah training B0 dan satu epoch pilot pada subset CPU. Muat checkpoint dan verifikasi inferensi di CPU.
 - [ ] Ukur durasi dan batch size lewat pilot training di GPU, lalu jalankan B0–E5.
 
 ### Phase 4 — Evaluation · Belum dimulai
@@ -111,5 +113,16 @@ Anggota tim perlu menyiapkan salinan DAiSEE sendiri sesuai ketentuan akses datas
 Pemeriksaan hash menghasilkan `data/processed/audit/duplicates.json`. Uji subset memerlukan OpenCV dan NumPy, serta menyimpan ringkasan per klip dan cache di `data/processed/smoke/v1/`.
 
 Audit decoding memakai OpenCV dan menulis `data/processed/audit/decode.csv`. EDA memakai Matplotlib dan menyimpan grafik serta ringkasan di `data/processed/eda/`. Buka [notebook EDA](notebooks/focuslens_eda.ipynb) setelah menjalankan audit metadata dan decoding untuk melihat hasilnya di Jupyter.
+
+## Uji B0 di CPU
+
+Siapkan PyTorch CPU di virtual environment. Gunakan path cache yang dicetak oleh perintah pertama untuk nilai `--cache`.
+
+```powershell
+& .\focuslens-venv\Scripts\python.exe scripts/build_frame_cache.py --limit-per-class 8
+& .\focuslens-venv\Scripts\python.exe scripts/train_b0.py --cache <path-cache> --output data/processed/runs/b0-cpu-smoke --max-batches 1
+```
+
+Uji ini memeriksa jalur frame ke loss, optimizer, checkpoint, dan validation. Gunakan direktori output baru untuk tiap run yang ingin disimpan.
 
 Lihat [status proyek dan keputusan audit](docs/Project_Status.md) serta [log penggunaan AI](docs/AI_Usage_Log.md).
