@@ -4,3 +4,4 @@
 |---|---|---|---|---|
 | 2026-12-01 | ChatGPT/Codex | Membandingkan rencana dengan dokumen tugas. | Membaca dokumen BINUS versi 2025/2026 dan 2026/2027. | Rencana memakai dokumen 2026/2027 sebagai acuan utama. |
 | 2026-12-01 | Codex | Menulis skrip audit, tes, dan dokumentasi. | Menjalankan audit pada dataset lokal, membandingkan hash output antareksekusi, dan menjalankan tes pytest. | Aturan label dan batas audit dicatat di status proyek untuk ditinjau anggota tim. |
+| 2026-12-01 | Codex | Membuat pemeriksaan SHA-256 dan uji preprocessing serta cache di CPU. | Menjalankan pemeriksaan pada 9.067 video dan menguji baca-tulis cache pada 24 klip nyata. | Gunakan hasil untuk verifikasi fungsi awal. Keputusan detektor dan fallback dicatat di status proyek. |

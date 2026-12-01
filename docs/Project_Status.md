@@ -31,5 +31,10 @@ Manifest berisi 9.068 baris. Ada 9.067 file video dan satu entri Train yang file
 
 - Audit dijalankan dua kali pada dataset lokal. SHA-256 untuk manifest dan ringkasan identik pada kedua eksekusi.
 - Satu tes pytest lulus untuk prioritas label, fallback, konflik, video hilang, dan deteksi irisan.
-- Berikutnya, periksa duplikasi berdasarkan isi file, uji decoding dan sampling 16 frame pada subset Train/Validation di CPU, lalu verifikasi deteksi wajah dan cache.
+- SHA-256 berhasil dihitung untuk seluruh 9.067 video. Hasilnya nol file identik dan nol kegagalan baca. Pemeriksaan ini mengukur kesamaan byte. Klip yang di-encode ulang memerlukan pemeriksaan tersendiri.
+- Uji CPU memilih tiga klip per kelas di masing-masing split Train dan Validation dengan seed 42. Subset berstrata memberi cakupan semua kelas dengan biaya rendah dan dipakai untuk uji fungsi.
+- OpenCV Haar Cascade dipilih sebagai detektor frontal awal karena sudah tersedia dan ringan di CPU. Crop pertama memakai kandidat terbesar, lalu kandidat di frame berikutnya dibatasi menurut posisi crop sebelumnya. Ambang delapan deteksi pada 16 frame adalah parameter pilot.
+- Seluruh 384 frame sampel berhasil didekode. Detektor menghasilkan 379 crop. Lima slot terisi dari crop terdekat dalam klip yang sama dan ditandai pada mask `observed` agar bisa ditelusuri.
+- Seluruh 24 cache `.npz` berhasil ditulis dan dibaca ulang dengan kesamaan byte array dan mask. Penyimpanan kompresi mempertahankan bentuk `[16, 112, 112, 3]` dan tipe `uint8`. Ringkasan menyimpan versi format, versi library, konfigurasi, dan hash manifest.
+- Berikutnya, jalankan audit decoding dataset penuh, buat EDA dan notebook penelitian, lalu finalisasi aturan preprocessing dan cache.
 - Setelah PyTorch CPU tersedia, jalankan satu langkah training baseline B0 pada subset. Profilkan waktu dan batch size pada perangkat GPU sebelum eksperimen penuh. Belum ada checkpoint, metrik, atau hasil training.

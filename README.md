@@ -6,11 +6,11 @@ Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, mot
 
 ## Progres saat ini
 
-**Phase 2 — Dataset Engineering, audit metadata selesai** · Pembaruan 1 Desember 2026
+**Phase 2 — Dataset Engineering, audit dan uji preprocessing subset selesai** · Pembaruan 1 Desember 2026
 
-Audit lokal menemukan 9.067 video. Sebanyak 8.985 video memiliki label yang dapat dipakai berdasarkan pemeriksaan metadata, dengan 82 video Test tanpa label dan 1 entri Train yang file videonya hilang. Pemeriksaan ID peserta dan ID klip menemukan nol irisan antar-split. Status kelayakan ini masih menunggu verifikasi decoding dan duplikasi isi video.
+Audit lokal menemukan 9.067 video. Sebanyak 8.985 video lolos pemeriksaan metadata. Ada 82 video Test tanpa label dan 1 entri Train dengan file video hilang. Tidak ditemukan irisan ID peserta dan klip antar-split maupun file video dengan SHA-256 identik. Uji CPU berhasil mendekode dan memverifikasi cache untuk 24 klip Train/Validation.
 
-**Pekerjaan berikutnya** adalah memeriksa duplikasi isi video dan menjalankan uji preprocessing serta cache pada subset Train/Validation di CPU. Training penuh direncanakan di GPU anggota tim setelah pipeline lolos uji lokal.
+**Pekerjaan berikutnya** adalah audit decoding untuk dataset penuh, EDA, dan notebook awal. Cache pilot tersedia untuk uji satu langkah training B0 setelah PyTorch CPU disiapkan. Training penuh direncanakan di GPU anggota tim.
 
 ## Pipeline yang direncanakan
 
@@ -55,10 +55,11 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Temukan klip dan label DAiSEE dari tiga split resmi.
 - [x] Buat manifest, catat sumber label dan pengecualian, serta cek irisan ID peserta dan klip.
 - [x] Uji aturan manifest dan verifikasi bahwa audit ulang menghasilkan output identik.
-- [ ] Periksa duplikasi isi video dan kegagalan decoding.
+- [x] Periksa duplikasi file video berdasarkan SHA-256 di seluruh split.
+- [x] Uji decoding, sampling frame, crop wajah, dan baca-tulis cache pada subset CPU.
+- [ ] Periksa kegagalan decoding pada dataset penuh.
 - [ ] Buat EDA dan notebook penelitian awal.
-- [ ] Implementasikan sampling frame, deteksi wajah, penanganan frame bermasalah, serta cache berversi.
-- [ ] Jalankan tes preprocessing dan verifikasi baca-tulis cache pada subset CPU.
+- [ ] Siapkan preprocessing dan cache versi produksi berdasarkan hasil audit dan uji subset.
 
 ### Phase 3 — Deep Learning · Belum dimulai
 
@@ -94,11 +95,15 @@ Jalankan dari root FocusLens. Audit memakai pustaka standar Python dan sudah dij
 
 ```powershell
 & .\focuslens-venv\Scripts\python.exe scripts/audit_dataset.py
+& .\focuslens-venv\Scripts\python.exe scripts/check_video_duplicates.py
+& .\focuslens-venv\Scripts\python.exe scripts/smoke_preprocess.py
 & .\focuslens-venv\Scripts\python.exe -m pytest tests -q
 ```
 
 Susunan input yang diharapkan adalah `data/raw/DAiSEE/DataSet` dan `data/raw/DAiSEE/Labels`. Gunakan `--root` jika dataset berada di lokasi lain. Gunakan `--output` untuk mengganti direktori hasil. Audit menyimpan `manifest.csv` dan `summary.json` secara lokal di `data/processed/audit`.
 
 Anggota tim perlu menyiapkan salinan DAiSEE sendiri sesuai ketentuan akses dataset. Folder `data/` dan virtual environment lokal diabaikan Git. [Sumber resmi DAiSEE](https://people.iith.ac.in/vineethnb/resources/daisee/)
+
+Pemeriksaan hash menghasilkan `data/processed/audit/duplicates.json`. Uji subset memerlukan OpenCV dan NumPy, serta menyimpan ringkasan per klip dan cache di `data/processed/smoke/v1/`.
 
 Lihat [status proyek dan keputusan audit](docs/Project_Status.md) serta [log penggunaan AI](docs/AI_Usage_Log.md).
