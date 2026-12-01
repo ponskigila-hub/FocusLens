@@ -2,7 +2,7 @@
 
 ## 1 Desember 2026
 
-Tahap aktif adalah Phase 2 — Dataset Engineering. Audit metadata sudah dijalankan pada salinan DAiSEE lokal. Pengembangan dan uji lokal memakai CPU. Training penuh direncanakan di perangkat GPU anggota tim. Virtual environment lokal memakai Python 3.11.9 dan memiliki OpenCV, NumPy, serta pytest. PyTorch belum terpasang di environment ini.
+Tahap aktif adalah Phase 3 — Deep Learning. Phase 2 telah menghasilkan pipeline yang teruji pada subset. Cache dataset penuh masih tertunda. Lingkungan CPU lokal memakai Python 3.11.9 dan PyTorch 2.15.0+cpu. Training penuh direncanakan di perangkat GPU anggota tim.
 
 ## Keputusan audit
 
@@ -39,5 +39,7 @@ Manifest berisi 9.068 baris. Ada 9.067 file video dan satu entri Train yang file
 - Audit decoding mencatat hasil per klip, FPS, resolusi, estimasi durasi, dan posisi frame gagal di `data/processed/audit/decode.csv`. Frame awal, tengah, dan akhir dipilih untuk mencakup seluruh klip dengan biaya CPU terbatas. Semua 9.067 file tersedia lolos pada tiga posisi dan satu entri tetap berstatus `missing_video`. Kerusakan di frame lain masih mungkin ditemukan saat produksi cache.
 - EDA awal membandingkan distribusi kelas, peserta per split, durasi, FPS, resolusi, dan tingkat crop wajah pada pilot. Kelas 0 hanya berisi 34 klip Train dan 4 klip Test. Proporsi crop wajah dilaporkan khusus untuk pilot. Grafik dan ringkasan disimpan di `data/processed/eda/`.
 - Notebook `notebooks/focuslens_eda.ipynb` memakai fungsi EDA yang sama dengan CLI agar angka konsisten. Notebook lolos validasi struktur dan semua sel kode dijalankan di virtual environment lokal.
-- Berikutnya, finalisasi aturan preprocessing dan cache, termasuk pencatatan kegagalan decoding dan tingkat deteksi wajah saat produksi cache.
-- Setelah PyTorch CPU tersedia, jalankan satu langkah training baseline B0 pada subset. Profilkan waktu dan batch size pada perangkat GPU sebelum eksperimen penuh. Belum ada checkpoint, metrik, atau hasil training.
+- Cache yang dapat dilanjutkan menyimpan laporan per klip dan memakai fingerprint input audit, kode, detektor, dan versi library. Ukuran file dan waktu modifikasi sumber membatalkan cache per klip saat berubah. File cache dan laporan ditulis lewat penggantian file sementara agar run bisa dilanjutkan setelah interupsi.
+- Pilot cache mencakup delapan klip per kelas per split Train/Validation. Semua 64 klip berhasil disimpan dalam 22,61 detik dan seluruhnya dipakai ulang dalam 0,54 detik. Proyeksi linear untuk 7.201 klip Train/Validation sekitar 42 menit di laptop, dengan variasi tergantung isi klip dan I/O. Cache penuh belum dijalankan.
+- Baseline Custom CNN mengambil embedding per frame dan meratakannya sebelum klasifikasi empat kelas. Satu langkah optimizer berhasil mengubah bobot. Pilot satu epoch memproses 32 klip Train dan 32 Validation (delapan batch masing-masing) dalam 1,185 detik untuk loop train/validation. Checkpoint smoke dimuat kembali dan menghasilkan empat logit dari satu klip di CPU. Simpan angka pilot sebagai bukti fungsi pipeline.
+- Handoff dimulai dari pilot B0 di GPU. E1–E5, resume training, cache penuh, dan evaluasi final masih terbuka. Lihat [panduan GPU](GPU_Handoff.md).

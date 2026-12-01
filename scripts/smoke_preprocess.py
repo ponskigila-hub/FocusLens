@@ -76,6 +76,20 @@ def decode_faces(path, detector):
     return crops, decoded
 
 
+def build_sequence(path, detector):
+    crops, decoded = decode_faces(path, detector)
+    stats = {"decoded_frames": decoded, "detected_faces": len(crops)}
+    if decoded < FRAMES or len(crops) < MIN_FACES:
+        status = "decode_failure" if decoded < FRAMES else "insufficient_faces"
+        return {"status": status, **stats}, None, None
+    observed = np.array([index in crops for index in range(FRAMES)], dtype=bool)
+    sequence = np.stack([
+        crops[min(crops, key=lambda found: abs(found - index))]
+        for index in range(FRAMES)
+    ])
+    return {"status": "cached", **stats}, sequence, observed
+
+
 def run(root, manifest, output, per_class):
     cascade = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
     detector = cv2.CascadeClassifier(str(cascade))
@@ -87,19 +101,13 @@ def run(root, manifest, output, per_class):
         entry = {key: row[key] for key in ("split", "clip_id", "engagement")}
         report.append(entry)
         try:
-            crops, decoded = decode_faces(root / row["video_path"], detector)
+            stats, sequence, observed = build_sequence(root / row["video_path"], detector)
         except cv2.error as error:
             entry.update(status="opencv_error", error=str(error))
             continue
-        entry.update(decoded_frames=decoded, detected_faces=len(crops))
-        if decoded < FRAMES or len(crops) < MIN_FACES:
-            entry["status"] = "decode_failure" if decoded < FRAMES else "insufficient_faces"
+        entry.update(stats)
+        if sequence is None:
             continue
-        observed = np.array([index in crops for index in range(FRAMES)], dtype=bool)
-        sequence = np.stack([
-            crops[min(crops, key=lambda found: abs(found - index))]
-            for index in range(FRAMES)
-        ])
         cache = output / f"{row['split']}_{Path(row['clip_id']).stem}.npz"
         np.savez_compressed(cache, frames=sequence, observed=observed)
         with np.load(cache, allow_pickle=False) as data:
