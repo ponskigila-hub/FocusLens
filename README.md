@@ -6,13 +6,13 @@ Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, mot
 
 ## Progres saat ini
 
-**Phase 3 — Deep Learning, baseline B0 lulus uji CPU** · Pembaruan 1 Desember 2026
+**Phase 3 — Deep Learning, pilot B0 di GPU selesai** · Pembaruan 4 Desember 2026
 
 Audit lokal menemukan 9.067 video. Sebanyak 8.985 video lolos pemeriksaan metadata. Ada 82 video Test tanpa label dan 1 entri Train dengan file video hilang. Tidak ditemukan irisan ID peserta dan klip antar-split maupun file video dengan SHA-256 identik. Uji CPU berhasil mendekode dan memverifikasi cache untuk 24 klip Train/Validation.
 
 Semua 9.067 video yang tersedia lolos decoding pada frame awal, tengah, dan akhir. Hasil ini mencakup tiga posisi per video. EDA dan notebook awal sudah tersedia.
 
-**Pekerjaan berikutnya** adalah pilot training B0 di GPU anggota tim. Cache penuh dan training skala eksperimen masih menunggu. Ikuti [panduan handoff GPU](docs/GPU_Handoff.md).
+Pilot B0 di RTX 3060 berhasil menjalankan satu epoch dengan batch size 4 pada 32 klip Train dan 32 Validation. Checkpoint berhasil dimuat ulang untuk inferensi CPU. Langkah berikutnya adalah menyiapkan DAiSEE lengkap pada mesin training, membuat cache Train/Validation penuh, dan mengukur throughput setelah warm-up. [Panduan GPU](docs/GPU_Handoff.md)
 
 ## Pipeline yang direncanakan
 
@@ -70,7 +70,8 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [ ] Implementasikan MobileNetV3-Small dan MobileNetV3-Small + LSTM.
 - [ ] Siapkan konfigurasi B0–E5, loss berbobot, checkpoint, dan resume training.
 - [x] Jalankan satu langkah training B0 dan satu epoch pilot pada subset CPU. Muat checkpoint dan verifikasi inferensi di CPU.
-- [ ] Ukur durasi dan batch size lewat pilot training di GPU, lalu jalankan B0–E5.
+- [x] Verifikasi pilot satu epoch B0 di GPU dengan batch size 4.
+- [ ] Profilkan batch size dan throughput setelah warm-up, lalu jalankan eksperimen B0–E5.
 
 ### Phase 4 — Evaluation · Belum dimulai
 
