@@ -42,4 +42,12 @@ Manifest berisi 9.068 baris. Ada 9.067 file video dan satu entri Train yang file
 - Cache yang dapat dilanjutkan menyimpan laporan per klip dan memakai fingerprint input audit, kode, detektor, dan versi library. Ukuran file dan waktu modifikasi sumber membatalkan cache per klip saat berubah. File cache dan laporan ditulis lewat penggantian file sementara agar run bisa dilanjutkan setelah interupsi.
 - Pilot cache mencakup delapan klip per kelas per split Train/Validation. Semua 64 klip berhasil disimpan dalam 22,61 detik dan seluruhnya dipakai ulang dalam 0,54 detik. Proyeksi linear untuk 7.201 klip Train/Validation sekitar 42 menit di laptop, dengan variasi tergantung isi klip dan I/O. Cache penuh belum dijalankan.
 - Baseline Custom CNN mengambil embedding per frame dan meratakannya sebelum klasifikasi empat kelas. Satu langkah optimizer berhasil mengubah bobot. Pilot satu epoch memproses 32 klip Train dan 32 Validation (delapan batch masing-masing) dalam 1,185 detik untuk loop train/validation. Checkpoint smoke dimuat kembali dan menghasilkan empat logit dari satu klip di CPU. Simpan angka pilot sebagai bukti fungsi pipeline.
-- Handoff dimulai dari pilot B0 di GPU. E1–E5, resume training, cache penuh, dan evaluasi final masih terbuka. Lihat [panduan GPU](GPU_Handoff.md).
+- Handoff dimulai dari pilot B0 di GPU. E1–E5, resume training, cache penuh, dan evaluasi final masih terbuka.
+
+## 4 Desember 2026 — Hasil pilot GPU
+
+- B0 selesai satu epoch (8 batch Train dan 8 Validation) pada RTX 3060, PyTorch 2.11.0+cu128, CUDA 12.8, dan batch size 4. Loop train/validation membutuhkan 3,944 detik dan total run 7,378 detik. Puncak memori allocator PyTorch adalah 90,3 MiB teralokasi dan 106 MiB direservasi. Angka ini mengukur allocator PyTorch.
+- Validation accuracy 25% dan macro-F1 0,10. Seluruh 32 klip Validation diprediksi sebagai kelas 2. Subset seimbang mencakup delapan klip per kelas di masing-masing split dan digunakan sebagai uji fungsi. Evaluasi Test belum dijalankan.
+- Angka accuracy dan macro-F1 dihitung ulang dari confusion matrix. `best.pt` cocok dengan konfigurasi dan riwayat log serta berhasil menghasilkan logit finite `[1, 4]` saat dimuat di CPU lokal.
+- Enam artefak ZIP disimpan di `data/processed/runs/b0-gpu-pilot-20261204/`. Daftar ID dan provenance subset serta wrapper profil disebut dalam laporan, tetapi tidak disertakan. Minta daftar tersebut bila perlu mereproduksi subset yang sama persis.
+- Batch size 4 menjadi konfigurasi awal yang terbukti berjalan pada pilot. Ukur beberapa batch setelah warm-up sebelum mengestimasi durasi training penuh. [Panduan GPU](GPU_Handoff.md)

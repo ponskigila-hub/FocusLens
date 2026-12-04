@@ -6,6 +6,8 @@ Laptop CPU dipakai untuk audit, EDA, verifikasi preprocessing dan cache, serta u
 
 ## Pilot GPU
 
+Pilot 4 Desember 2026 berhasil pada RTX 3060 dengan batch size 4. Untuk tahap berikutnya, siapkan dataset lengkap dan ukur throughput setelah warm-up sebelum menetapkan durasi eksperimen. Lingkungan GPU pilot menggunakan `opencv-python==4.12.0.88` dan `numpy==2.2.6` setelah instalasi OpenCV awal di mesin tersebut gagal menyediakan `CascadeClassifier`. Lihat pengukuran dan batas pilot di [status proyek](Project_Status.md).
+
 1. Ambil kode FocusLens dan siapkan salinan DAiSEE sesuai ketentuan akses. Siapkan Python, OpenCV, NumPy, dan build PyTorch CUDA yang kompatibel dengan perangkat dan driver mesin training. Jalankan perintah berikut dari root proyek dengan interpreter environment tersebut.
 2. Cek ketersediaan CUDA. Catat versi PyTorch, perangkat, dan VRAM untuk laporan.
 
