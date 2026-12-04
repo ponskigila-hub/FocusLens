@@ -51,3 +51,12 @@ Manifest berisi 9.068 baris. Ada 9.067 file video dan satu entri Train yang file
 - Angka accuracy dan macro-F1 dihitung ulang dari confusion matrix. `best.pt` cocok dengan konfigurasi dan riwayat log serta berhasil menghasilkan logit finite `[1, 4]` saat dimuat di CPU lokal.
 - Enam artefak ZIP disimpan di `data/processed/runs/b0-gpu-pilot-20261204/`. Daftar ID dan provenance subset serta wrapper profil disebut dalam laporan, tetapi tidak disertakan. Minta daftar tersebut bila perlu mereproduksi subset yang sama persis.
 - Batch size 4 menjadi konfigurasi awal yang terbukti berjalan pada pilot. Ukur beberapa batch setelah warm-up sebelum mengestimasi durasi training penuh. [Panduan GPU](GPU_Handoff.md)
+
+## Revisi eksperimen — MobileNetV3-Small
+
+- Eksperimen utama beralih ke satu backbone pretrained ImageNet V1 dengan tiga kondisi. M0 membekukan backbone, M1 membuka dua blok fitur terakhir, dan M2 menambahkan loss berbobot pada M1. Ini memungkinkan pengaruh masing-masing perubahan diperiksa dengan data dan arsitektur yang konsisten. Custom CNN B0 menjadi pilot awal dan pembanding opsional.
+- Ketiga konfigurasi menerima 16 frame RGB 112 × 112 dari cache, memakai statistik normalisasi ImageNet, dan mengambil rata-rata temporal embedding. Layer beku berada dalam mode evaluasi agar statistik BatchNorm ikut tetap. Classifier memakai learning rate 0,001 dan blok fine-tuning 0,0001.
+- Bobot M2 memakai rumus total klip Train dibagi empat kali jumlah klip kelas. Semua konfigurasi memakai cross-entropy tanpa bobot di Validation. Checkpoint dipilih berdasarkan macro-F1 Validation, dengan recall per kelas ikut dicatat.
+- Smoke test satu batch Train dan satu batch Validation lulus untuk M0–M2 pada cache pilot CPU. Hasil dan checkpoint berada di `data/processed/runs/mobilenet-M{0,1,2}-cpu-smoke/`. Metrik batch kecil dipakai untuk uji fungsi.
+- Verifikasi checkpoint menunjukkan bobot trainable berubah, seluruh state layer beku tetap identik, dan ketiga model menghasilkan empat logit finite di CPU setelah dimuat ulang. Uji tambahan memakai jumlah klip Train per kelas 8/6/4/2. M2 menghasilkan bobot sekitar 0,625/0,833/1,25/2,5 dan training loss berbeda dari M1 pada batch yang sama. Bukti tersimpan di `data/processed/runs/mobilenet-cpu-verification.json`.
+- Berikutnya, jalankan pilot M1 di GPU. Training penuh M0–M2, resume training, dan evaluasi Test masih terbuka.

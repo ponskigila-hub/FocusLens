@@ -6,13 +6,13 @@ Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, mot
 
 ## Progres saat ini
 
-**Phase 3 — Deep Learning, pilot B0 di GPU selesai** · Pembaruan 4 Desember 2026
+**Phase 3 — Deep Learning, MobileNetV3-Small M0–M2** · Pembaruan 4 Desember 2026
 
 Audit lokal menemukan 9.067 video. Sebanyak 8.985 video lolos pemeriksaan metadata. Ada 82 video Test tanpa label dan 1 entri Train dengan file video hilang. Tidak ditemukan irisan ID peserta dan klip antar-split maupun file video dengan SHA-256 identik. Uji CPU berhasil mendekode dan memverifikasi cache untuk 24 klip Train/Validation.
 
 Semua 9.067 video yang tersedia lolos decoding pada frame awal, tengah, dan akhir. Hasil ini mencakup tiga posisi per video. EDA dan notebook awal sudah tersedia.
 
-Pilot B0 di RTX 3060 berhasil menjalankan satu epoch dengan batch size 4 pada 32 klip Train dan 32 Validation. Checkpoint berhasil dimuat ulang untuk inferensi CPU. Langkah berikutnya adalah menyiapkan DAiSEE lengkap pada mesin training, membuat cache Train/Validation penuh, dan mengukur throughput setelah warm-up. [Panduan GPU](docs/GPU_Handoff.md)
+Pilot Custom CNN B0 di RTX 3060 berhasil menjalankan satu epoch dengan batch size 4 pada 32 klip Train dan 32 Validation. Fokus eksperimen utama sekarang adalah MobileNetV3-Small. Langkah berikutnya adalah pilot M1 di GPU dan penyusunan cache Train/Validation penuh. [Panduan GPU](docs/GPU_Handoff.md)
 
 ## Pipeline yang direncanakan
 
@@ -21,7 +21,7 @@ Pilot B0 di RTX 3060 berhasil menjalankan satu epoch dengan batch size 4 pada 32
 | Audit dan pembagian data | Cocokkan klip dengan label, pertahankan split peserta resmi, dan periksa integritas video. CSV split menjadi sumber utama dan `AllLabels.csv` menjadi cadangan untuk Train/Validation. | Manifest dengan path relatif, sumber label, status per klip, dan ringkasan audit. |
 | Eksplorasi data | Ukur distribusi kelas, jumlah peserta, durasi, FPS, resolusi, dan keberhasilan deteksi wajah. | Tabel serta grafik EDA dan catatan pengecualian. |
 | Preprocessing dan cache | Sampling seragam 16 frame, deteksi serta crop wajah, penanganan frame bermasalah, dan resize RGB ke 112 × 112 sebagai konfigurasi awal. | Cache sekuens `uint8` dan input model berbentuk `[batch, frames, channels, height, width]`. |
-| Training dan validasi | Bandingkan Custom CNN, MobileNetV3-Small, dan MobileNetV3-Small + LSTM. Terapkan augmentasi konsisten antar-frame hanya saat training. Pilih konfigurasi dan checkpoint dari validation. | Kurva loss dan metrik, konfigurasi eksperimen, serta checkpoint yang bisa dilanjutkan. |
+| Training dan validasi | Normalisasi RGB menurut statistik ImageNet, ekstrak fitur dari setiap frame dengan MobileNetV3-Small, lalu rata-ratakan embedding untuk klasifikasi klip. Bandingkan M0–M2 dengan data dan preprocessing yang sama. | Loss, macro-F1, recall per kelas, konfigurasi, dan checkpoint terbaik berdasarkan macro-F1 Validation. |
 | Evaluasi | Gunakan test setelah konfigurasi dikunci. Ukur macro-F1, recall per kelas, confusion matrix, ketahanan terhadap perubahan visual, dan biaya komputasi. | Perbandingan performa, analisis kesalahan, dan dasar pemilihan model aplikasi. |
 | Aplikasi | Jalankan preprocessing yang kompatibel dan inferensi dari checkpoint terlatih melalui Streamlit. Ukur latensi CPU dan evaluasi alur dengan pengguna yang bersedia. | Perkiraan engagement, ringkasan sesi, dan bukti evaluasi praktis. |
 
@@ -29,16 +29,15 @@ Model menerima frame RGB. CSV menyediakan label dan metadata pendukung. Target E
 
 ### Rencana eksperimen
 
-| ID | Model | Augmentasi | Loss berbobot | Backbone |
-|---|---|---|---|---|
-| B0 | Custom CNN + temporal mean pooling | Tidak | Tidak | Dilatih dari awal |
-| E1 | Custom CNN + temporal mean pooling | Ya | Tidak | Dilatih dari awal |
-| E2 | MobileNetV3-Small + temporal mean pooling | Ya | Tidak | Pretrained, dibekukan |
-| E3 | MobileNetV3-Small + LSTM | Ya | Tidak | Pretrained, dibekukan |
-| E4 | MobileNetV3-Small + LSTM | Ya | Ya | Pretrained, dibekukan |
-| E5 | MobileNetV3-Small + LSTM | Ya | Ya | Pretrained, fine-tuning parsial |
+**Judul kerja** — *FocusLens: Estimasi Engagement dari Video Menggunakan MobileNetV3-Small*.
 
-B0–E1 menguji augmentasi, E2–E3 menguji agregasi temporal, E3–E4 menguji loss berbobot, dan E4–E5 menguji fine-tuning parsial. E1–E2 membandingkan dua pendekatan yang berbeda dalam arsitektur dan inisialisasi. Bobot kelas akan dihitung dari label Train.
+| ID | Layer yang dilatih | Training loss |
+|---|---|---|
+| M0 | Classifier empat kelas | Cross-entropy |
+| M1 | Classifier dan dua blok fitur terakhir | Cross-entropy |
+| M2 | Classifier dan dua blok fitur terakhir | Cross-entropy berbobot |
+
+M0–M1 menguji fine-tuning parsial. M1–M2 menguji pembobotan berdasarkan jumlah klip per kelas yang masuk ke training. Ketiga konfigurasi memakai ImageNet V1, agregasi temporal rata-rata, dan validation loss tanpa pembobotan. B0 tetap tersedia sebagai pilot awal dan pembanding opsional bila dilatih dengan protokol yang sama.
 
 ## Checklist per fase
 
@@ -67,11 +66,12 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 ### Phase 3 — Deep Learning · Sedang berjalan
 
 - [x] Implementasikan Custom CNN baseline B0 dengan temporal mean pooling.
-- [ ] Implementasikan MobileNetV3-Small dan MobileNetV3-Small + LSTM.
-- [ ] Siapkan konfigurasi B0–E5, loss berbobot, checkpoint, dan resume training.
+- [x] Implementasikan MobileNetV3-Small, konfigurasi M0–M2, loss berbobot, dan penyimpanan checkpoint.
+- [x] Jalankan smoke test satu batch M0–M2 pada CPU dengan bobot ImageNet dan cache DAiSEE.
+- [ ] Implementasikan resume training.
 - [x] Jalankan satu langkah training B0 dan satu epoch pilot pada subset CPU. Muat checkpoint dan verifikasi inferensi di CPU.
 - [x] Verifikasi pilot satu epoch B0 di GPU dengan batch size 4.
-- [ ] Profilkan batch size dan throughput setelah warm-up, lalu jalankan eksperimen B0–E5.
+- [ ] Jalankan pilot M1 di GPU, pilih batch size, lalu jalankan eksperimen penuh M0–M2.
 
 ### Phase 4 — Evaluation · Belum dimulai
 
@@ -125,5 +125,19 @@ Siapkan PyTorch CPU di virtual environment. Gunakan path cache yang dicetak oleh
 ```
 
 Uji ini memeriksa jalur frame ke loss, optimizer, checkpoint, dan validation. Gunakan direktori output baru untuk tiap run yang ingin disimpan.
+
+## Uji MobileNetV3 di CPU
+
+Gunakan pasangan build CPU PyTorch dan TorchVision. Uji lokal memakai PyTorch `2.15.0+cpu` dan TorchVision `0.29.2+cpu`. Bobot ImageNet diunduh saat pertama kali digunakan dan disimpan di direktori `TORCH_HOME`.
+
+```powershell
+$env:TORCH_HOME = Join-Path (Get-Location) 'data/processed/torch'
+$cache = 'data/processed/frame_cache/GANTI_DENGAN_ID_CACHE'
+foreach ($experiment in 'M0', 'M1', 'M2') {
+    & .\focuslens-venv\Scripts\python.exe scripts/train_mobilenet.py --experiment $experiment --cache $cache --output "data/processed/runs/mobilenet-$experiment-cpu-smoke" --max-batches 1
+}
+```
+
+Ganti ID cache dengan nilai dari `build_frame_cache.py` dan gunakan folder output baru saat mengulang. Batas satu batch dipakai untuk verifikasi fungsi. Untuk eksperimen penuh gunakan cache Train/Validation yang sama pada ketiga run, hapus `--max-batches`, dan tetapkan anggaran epoch yang sama.
 
 Lihat [status proyek dan keputusan audit](docs/Project_Status.md) serta [log penggunaan AI](docs/AI_Usage_Log.md).
