@@ -57,17 +57,17 @@ class BaselineCNN(nn.Module):
         return self.classifier(pooled)
 
 
-def run_epoch(model, loader, device, max_batches, optimizer=None):
+def run_epoch(model, loader, device, max_batches, optimizer=None, class_weights=None):
     training = optimizer is not None
     model.train(training)
-    loss_total, seen, steps = 0.0, 0, 0
+    loss_total, weight_total, seen, steps = 0.0, 0.0, 0, 0
     confusion = torch.zeros(4, 4, dtype=torch.int64)
     with torch.set_grad_enabled(training):
         for frames, labels in loader:
             frames = frames.to(device, dtype=torch.float32).div_(255)
             labels = labels.to(device)
             logits = model(frames)
-            loss = nn.functional.cross_entropy(logits, labels)
+            loss = nn.functional.cross_entropy(logits, labels, weight=class_weights)
             if not torch.isfinite(loss):
                 raise RuntimeError("Non-finite loss")
             if training:
@@ -77,14 +77,17 @@ def run_epoch(model, loader, device, max_batches, optimizer=None):
             values = (4 * labels + logits.argmax(dim=1)).cpu()
             confusion += torch.bincount(values, minlength=16).reshape(4, 4)
             seen += labels.numel()
-            loss_total += loss.item() * labels.numel()
+            batch_weight = labels.numel() if class_weights is None else class_weights[labels].sum().item()
+            loss_total += loss.item() * batch_weight
+            weight_total += batch_weight
             steps += 1
             if steps == max_batches:
                 break
     true_positive = confusion.diag()
     denominator = confusion.sum(dim=0) + confusion.sum(dim=1)
-    return {"loss": loss_total / seen, "accuracy": true_positive.sum().item() / seen,
+    return {"loss": loss_total / weight_total, "accuracy": true_positive.sum().item() / seen,
             "macro_f1": (2 * true_positive / denominator.clamp_min(1)).mean().item(),
+            "recall_per_class": (true_positive / confusion.sum(dim=1).clamp_min(1)).tolist(),
             "samples": seen, "steps": steps, "confusion_matrix": confusion.tolist()}
 
 
