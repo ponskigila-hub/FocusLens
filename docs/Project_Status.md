@@ -68,3 +68,21 @@ Manifest berisi 9.068 baris. Ada 9.067 file video dan satu entri Train yang file
 - Macro-F1 Train meningkat dari 0,227 ke 0,652, sementara Validation turun dari 0,100 ke 0,094. Checkpoint terbaik berasal dari epoch 1. Hasil Validation pada subset kecil ini bersifat diagnostik dan Test belum dievaluasi.
 - Verifikasi lokal mencocokkan SHA-256 checkpoint dan history, menghitung ulang accuracy serta macro-F1 dari confusion matrix, lalu memuat checkpoint di CPU dan menghasilkan empat logit finite dari satu klip cache lokal. Tujuh artefak disimpan di `data/processed/runs/m1-gpu-pilot-20261205/`. Checkpoint epoch kedua dan daftar ID subset tidak disertakan dalam ZIP.
 - Berikutnya, bangun cache Train/Validation penuh, audit pengecualian per kelas, lalu ukur throughput pada run yang lebih representatif. Batch size 4 adalah titik awal yang sudah lolos pilot.
+
+## 5 Desember 2026 — Cache penuh Train/Validation
+
+| Split | Kelas Engagement | Klip berlabel | Cache valid | Frame wajah kurang dari 8 |
+|---|---|---:|---:|---:|
+| Train | 0 · Very Low | 34 | 34 | 0 |
+| Train | 1 · Low | 214 | 207 | 7 |
+| Train | 2 · High | 2.649 | 2.625 | 24 |
+| Train | 3 · Very High | 2.584 | 2.568 | 16 |
+| Validation | 0 · Very Low | 23 | 19 | 4 |
+| Validation | 1 · Low | 160 | 157 | 3 |
+| Validation | 2 · High | 912 | 891 | 21 |
+| Validation | 3 · Very High | 625 | 585 | 40 |
+
+- Builder CPU dengan delapan worker menyelesaikan 7.201 klip dalam 25 menit 59,6 detik. Parallelism diterapkan antar-klip dengan detektor terpisah per worker. Semua 64 arsip yang juga tersedia dari pilot identik byte demi byte.
+- Audit mencocokkan laporan dengan manifest dan membaca ulang seluruh 7.086 arsip, yang berukuran total sekitar 3,18 GB. Tidak ada masalah verifikasi. Builder memakai ulang seluruh 7.201 hasil saat dijalankan kembali. Split Test berada di luar run ini.
+- Seluruh 115 penolakan berasal dari ambang deteksi wajah. Kelas 0 Validation memiliki tingkat penolakan tertinggi, 4 dari 23 (17,4%). Laporkan cakupan preprocessing dan gunakan cache yang sama untuk M0–M2 agar perbandingan konsisten. M2 menghitung bobot dari 5.434 klip Train yang lolos.
+- Cache berada di `data/processed/frame_cache/f40f993aef2e6c1d/` dan ringkasan audit di `data/processed/audit/frame_cache.json`. Berikutnya, profilkan M1 pada RTX 3060 dengan cache penuh untuk menetapkan batch size dan anggaran epoch. [Panduan GPU](GPU_Handoff.md)

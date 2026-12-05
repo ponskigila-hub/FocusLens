@@ -6,7 +6,7 @@ Laptop CPU dipakai untuk audit, EDA, verifikasi preprocessing dan cache, serta u
 
 ## Pilot GPU
 
-Pilot M1 tanggal 5 Desember 2026 lulus dengan batch size 4 selama dua epoch. Untuk melanjutkan, gunakan langkah 5. Ambil 4 sebagai batch size awal dan konfirmasi throughput pada cache penuh sebelum menjalankan M0–M2. [Hasil pilot](Project_Status.md#5-desember-2026--pilot-m1-di-gpu)
+Pilot M1 tanggal 5 Desember 2026 lulus dengan batch size 4 selama dua epoch. Cache Train/Validation penuh sudah tersedia di laptop proyek. Untuk melanjutkan dari cache penuh, gunakan langkah 5. [Hasil pilot](Project_Status.md#5-desember-2026--pilot-m1-di-gpu)
 
 Pilot Custom CNN B0 tanggal 4 Desember 2026 berhasil pada RTX 3060 dengan batch size 4. Pilot selanjutnya memakai M1 untuk mengukur kebutuhan MobileNetV3 saat sebagian backbone ikut dilatih. Lingkungan GPU pilot B0 menggunakan `opencv-python==4.12.0.88` dan `numpy==2.2.6` setelah instalasi OpenCV awal di mesin tersebut gagal menyediakan `CascadeClassifier`. Lihat pengukuran dan batas pilot di [status proyek](Project_Status.md).
 
@@ -34,7 +34,14 @@ $env:TORCH_HOME = Join-Path (Get-Location) 'data/processed/torch'
 python scripts/train_mobilenet.py --experiment M1 --cache $cache --output data/processed/runs/m1-gpu-pilot --device cuda --batch-size 4 --epochs 2
 ```
 
-5. Buat cache Train/Validation penuh dengan menjalankan `python scripts/build_frame_cache.py` tanpa limit. Periksa status per klip dan distribusi pengecualian sebelum training penuh. Setelah anggaran epoch dan batch size disepakati, ulangi perintah training untuk M0, M1, dan M2 dengan cache penuh yang sama dan direktori output berbeda. Gunakan macro-F1 Validation untuk memilih checkpoint. Jadwalkan evaluasi Test setelah konfigurasi dikunci.
+5. Gunakan direktori cache penuh yang mencakup arsip `.npz` dan laporan `.json` per klip. Jika akses memungkinkan, pakai salinan cache proyek sekitar 3,18 GB agar M0–M2 memakai klip yang sama. Untuk membangun ulang di mesin GPU, jalankan `python scripts/build_frame_cache.py --workers 8` tanpa limit dan audit hasilnya terhadap manifest penuh. Konfirmasi jumlah dan ID klip yang lolos sebelum membandingkan run antar-mesin.
+
+```powershell
+$cache = 'data/processed/frame_cache/f40f993aef2e6c1d'
+python scripts/train_mobilenet.py --experiment M1 --cache $cache --output data/processed/runs/m1-gpu-profile --device cuda --batch-size 4 --epochs 2 --max-batches 100
+```
+
+Ganti path cache bila dibangun ulang. Profil ini membatasi Train dan Validation masing-masing hingga 100 batch per epoch. Gunakan waktu epoch kedua dan puncak memori untuk menilai batch size. Setelah anggaran epoch ditentukan, jalankan M0–M2 pada cache yang sama dengan direktori output berbeda dan hapus `--max-batches`. Pilih checkpoint dengan macro-F1 Validation. Evaluasi Test setelah konfigurasi dikunci.
 
 ## Kembalikan hasil ke tim
 
