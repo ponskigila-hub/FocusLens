@@ -6,13 +6,13 @@ Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, mot
 
 ## Progres saat ini
 
-**Phase 3 — Deep Learning, MobileNetV3-Small M0–M2** · Pembaruan 4 Desember 2026
+**Phase 3 — Deep Learning, pilot MobileNetV3-Small M1 di GPU selesai** · Pembaruan 5 Desember 2026
 
 Audit lokal menemukan 9.067 video. Sebanyak 8.985 video lolos pemeriksaan metadata. Ada 82 video Test tanpa label dan 1 entri Train dengan file video hilang. Tidak ditemukan irisan ID peserta dan klip antar-split maupun file video dengan SHA-256 identik. Uji CPU berhasil mendekode dan memverifikasi cache untuk 24 klip Train/Validation.
 
 Semua 9.067 video yang tersedia lolos decoding pada frame awal, tengah, dan akhir. Hasil ini mencakup tiga posisi per video. EDA dan notebook awal sudah tersedia.
 
-Pilot Custom CNN B0 di RTX 3060 berhasil menjalankan satu epoch dengan batch size 4 pada 32 klip Train dan 32 Validation. Fokus eksperimen utama sekarang adalah MobileNetV3-Small. Langkah berikutnya adalah pilot M1 di GPU dan penyusunan cache Train/Validation penuh. [Panduan GPU](docs/GPU_Handoff.md)
+Pilot M1 di RTX 3060 berhasil menjalankan dua epoch dengan batch size 4 pada 32 klip Train dan 32 Validation. Checkpoint terbaik berhasil dimuat kembali untuk inferensi CPU. Berikutnya, bangun cache Train/Validation penuh dan ukur throughput pada lebih banyak batch sebelum mengunci konfigurasi M0–M2. [Panduan GPU](docs/GPU_Handoff.md)
 
 ## Pipeline yang direncanakan
 
@@ -71,7 +71,8 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [ ] Implementasikan resume training.
 - [x] Jalankan satu langkah training B0 dan satu epoch pilot pada subset CPU. Muat checkpoint dan verifikasi inferensi di CPU.
 - [x] Verifikasi pilot satu epoch B0 di GPU dengan batch size 4.
-- [ ] Jalankan pilot M1 di GPU, pilih batch size, lalu jalankan eksperimen penuh M0–M2.
+- [x] Jalankan pilot dua epoch M1 di GPU dan verifikasi checkpoint.
+- [ ] Konfirmasi batch size pada cache penuh, lalu jalankan eksperimen M0–M2.
 
 ### Phase 4 — Evaluation · Belum dimulai
 
