@@ -6,6 +6,8 @@ Laptop CPU dipakai untuk audit, EDA, verifikasi preprocessing dan cache, serta u
 
 ## Pilot GPU
 
+Pilot M1 tanggal 5 Desember 2026 lulus dengan batch size 4 selama dua epoch. Untuk melanjutkan, gunakan langkah 5. Ambil 4 sebagai batch size awal dan konfirmasi throughput pada cache penuh sebelum menjalankan M0–M2. [Hasil pilot](Project_Status.md#5-desember-2026--pilot-m1-di-gpu)
+
 Pilot Custom CNN B0 tanggal 4 Desember 2026 berhasil pada RTX 3060 dengan batch size 4. Pilot selanjutnya memakai M1 untuk mengukur kebutuhan MobileNetV3 saat sebagian backbone ikut dilatih. Lingkungan GPU pilot B0 menggunakan `opencv-python==4.12.0.88` dan `numpy==2.2.6` setelah instalasi OpenCV awal di mesin tersebut gagal menyediakan `CascadeClassifier`. Lihat pengukuran dan batas pilot di [status proyek](Project_Status.md).
 
 1. Ambil kode FocusLens dan siapkan salinan DAiSEE sesuai ketentuan akses. Siapkan Python, OpenCV, NumPy, serta pasangan PyTorch dan TorchVision dengan build CUDA yang kompatibel. MobileNetV3 mengunduh bobot ImageNet dari PyTorch saat pertama dipakai. Jalankan perintah berikut dari root proyek dengan interpreter environment tersebut.

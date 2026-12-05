@@ -59,4 +59,12 @@ Manifest berisi 9.068 baris. Ada 9.067 file video dan satu entri Train yang file
 - Bobot M2 memakai rumus total klip Train dibagi empat kali jumlah klip kelas. Semua konfigurasi memakai cross-entropy tanpa bobot di Validation. Checkpoint dipilih berdasarkan macro-F1 Validation, dengan recall per kelas ikut dicatat.
 - Smoke test satu batch Train dan satu batch Validation lulus untuk M0–M2 pada cache pilot CPU. Hasil dan checkpoint berada di `data/processed/runs/mobilenet-M{0,1,2}-cpu-smoke/`. Metrik batch kecil dipakai untuk uji fungsi.
 - Verifikasi checkpoint menunjukkan bobot trainable berubah, seluruh state layer beku tetap identik, dan ketiga model menghasilkan empat logit finite di CPU setelah dimuat ulang. Uji tambahan memakai jumlah klip Train per kelas 8/6/4/2. M2 menghasilkan bobot sekitar 0,625/0,833/1,25/2,5 dan training loss berbeda dari M1 pada batch yang sama. Bukti tersimpan di `data/processed/runs/mobilenet-cpu-verification.json`.
-- Berikutnya, jalankan pilot M1 di GPU. Training penuh M0–M2, resume training, dan evaluasi Test masih terbuka.
+- Training penuh M0–M2, resume training, dan evaluasi Test masih terbuka.
+
+## 5 Desember 2026 — Pilot M1 di GPU
+
+- M1 berjalan dua epoch pada RTX 3060, PyTorch 2.11.0+cu128, TorchVision 0.26.0+cu128, dan CUDA 12.8. Batch size 4, 32 klip Train dan 32 Validation, serta delapan batch per split per epoch.
+- Loop Train/Validation memerlukan 30,422 detik pada epoch 1 dan 9,417 detik pada epoch 2. Puncak allocator PyTorch sepanjang pilot sebesar 74,388 MiB teralokasi dan 108 MiB direservasi. Angka ini mengukur allocator PyTorch. Durasi pilot belum cukup untuk estimasi training penuh.
+- Macro-F1 Train meningkat dari 0,227 ke 0,652, sementara Validation turun dari 0,100 ke 0,094. Checkpoint terbaik berasal dari epoch 1. Hasil Validation pada subset kecil ini bersifat diagnostik dan Test belum dievaluasi.
+- Verifikasi lokal mencocokkan SHA-256 checkpoint dan history, menghitung ulang accuracy serta macro-F1 dari confusion matrix, lalu memuat checkpoint di CPU dan menghasilkan empat logit finite dari satu klip cache lokal. Tujuh artefak disimpan di `data/processed/runs/m1-gpu-pilot-20261205/`. Checkpoint epoch kedua dan daftar ID subset tidak disertakan dalam ZIP.
+- Berikutnya, bangun cache Train/Validation penuh, audit pengecualian per kelas, lalu ukur throughput pada run yang lebih representatif. Batch size 4 adalah titik awal yang sudah lolos pilot.
