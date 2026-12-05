@@ -5,7 +5,9 @@ import csv
 import hashlib
 import json
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import local
 from time import perf_counter
 
 import cv2
@@ -14,7 +16,7 @@ import numpy as np
 import smoke_preprocess as preprocess
 
 
-def build(root, audit, output, splits, limit):
+def build(root, audit, output, splits, limit, workers=1):
     cascade = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
     detector = cv2.CascadeClassifier(str(cascade))
     if detector.empty():
@@ -34,7 +36,9 @@ def build(root, audit, output, splits, limit):
         rows = [row for split in splits for label in "0123"
                 for row in [item for item in rows if item["split"] == split
                             and item["engagement"] == label][:limit]]
-    for index, row in enumerate(rows, 1):
+    worker_state = local()
+
+    def cache_clip(row):
         source = root / row["video_path"]
         destination = cache_root / row["split"] / f"{row['clip_id']}.npz"
         report = destination.with_suffix(".json")
@@ -44,12 +48,13 @@ def build(root, audit, output, splits, limit):
             previous = json.loads(report.read_text(encoding="utf-8"))
             if (previous["source_stamp"] == stamp
                     and (previous["status"] != "cached" or destination.is_file())):
-                counts[f"reused_{previous['status']}"] += 1
-                continue
+                return f"reused_{previous['status']}"
         destination.parent.mkdir(parents=True, exist_ok=True)
         if info:
             try:
-                stats, frames, observed = preprocess.build_sequence(source, detector)
+                if not hasattr(worker_state, "detector"):
+                    worker_state.detector = cv2.CascadeClassifier(str(cascade))
+                stats, frames, observed = preprocess.build_sequence(source, worker_state.detector)
             except cv2.error as error:
                 stats, frames = {"status": "opencv_error", "error": str(error)}, None
         else:
@@ -65,9 +70,15 @@ def build(root, audit, output, splits, limit):
             **row, **stats, "source_stamp": stamp,
         }, indent=2) + "\n", encoding="utf-8")
         temporary_report.replace(report)
-        counts[stats["status"]] += 1
-        if index % 100 == 0:
-            print(f"{index}/{len(rows)} clips", flush=True)
+        return stats["status"]
+
+    if workers > 1:
+        cv2.setNumThreads(1)
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        for index, status in enumerate(executor.map(cache_clip, rows), 1):
+            counts[status] += 1
+            if index % 100 == 0:
+                print(f"{index}/{len(rows)} clips", flush=True)
     return {"cache": str(cache_root), "splits": splits, "limit_per_class": limit,
             "clips": len(rows), "seconds": round(perf_counter() - started, 2), "counts": dict(counts)}
 
@@ -80,7 +91,11 @@ if __name__ == "__main__":
     parser.add_argument("--splits", nargs="+", choices=("Train", "Validation", "Test"),
                         default=("Train", "Validation"))
     parser.add_argument("--limit-per-class", type=int, default=0)
+    parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
     if args.limit_per_class < 0:
         parser.error("--limit-per-class must be nonnegative")
-    print(json.dumps(build(args.root, args.audit, args.output, args.splits, args.limit_per_class), indent=2))
+    if args.workers < 1:
+        parser.error("--workers must be positive")
+    print(json.dumps(build(args.root, args.audit, args.output, args.splits, args.limit_per_class,
+                           args.workers), indent=2))

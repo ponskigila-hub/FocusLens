@@ -6,13 +6,13 @@ Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, mot
 
 ## Progres saat ini
 
-**Phase 3 — Deep Learning, pilot MobileNetV3-Small M1 di GPU selesai** · Pembaruan 5 Desember 2026
+**Phase 3 — Deep Learning, cache Train/Validation penuh siap** · Pembaruan 5 Desember 2026
 
 Audit lokal menemukan 9.067 video. Sebanyak 8.985 video lolos pemeriksaan metadata. Ada 82 video Test tanpa label dan 1 entri Train dengan file video hilang. Tidak ditemukan irisan ID peserta dan klip antar-split maupun file video dengan SHA-256 identik. Uji CPU berhasil mendekode dan memverifikasi cache untuk 24 klip Train/Validation.
 
 Semua 9.067 video yang tersedia lolos decoding pada frame awal, tengah, dan akhir. Hasil ini mencakup tiga posisi per video. EDA dan notebook awal sudah tersedia.
 
-Pilot M1 di RTX 3060 berhasil menjalankan dua epoch dengan batch size 4 pada 32 klip Train dan 32 Validation. Checkpoint terbaik berhasil dimuat kembali untuk inferensi CPU. Berikutnya, bangun cache Train/Validation penuh dan ukur throughput pada lebih banyak batch sebelum mengunci konfigurasi M0–M2. [Panduan GPU](docs/GPU_Handoff.md)
+Pilot M1 di RTX 3060 berhasil menjalankan dua epoch dengan batch size 4. Cache penuh sekarang berisi 7.086 klip Train/Validation. Sebanyak 115 dari 7.201 klip berlabel ditolak karena terlalu sedikit frame wajah. Berikutnya, ukur throughput pada cache penuh sebelum mengunci konfigurasi M0–M2. [Panduan GPU](docs/GPU_Handoff.md)
 
 ## Pipeline yang direncanakan
 
@@ -61,7 +61,7 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Periksa decoding tiga posisi di seluruh video yang tersedia.
 - [x] Buat EDA dan notebook penelitian awal.
 - [x] Buat cache berversi yang bisa melanjutkan pemrosesan dan mencatat status per klip.
-- [ ] Buat cache Train/Validation penuh dan audit pengecualian per kelas.
+- [x] Buat cache Train/Validation penuh dan audit pengecualian per kelas.
 
 ### Phase 3 — Deep Learning · Sedang berjalan
 
@@ -140,5 +140,17 @@ foreach ($experiment in 'M0', 'M1', 'M2') {
 ```
 
 Ganti ID cache dengan nilai dari `build_frame_cache.py` dan gunakan folder output baru saat mengulang. Batas satu batch dipakai untuk verifikasi fungsi. Untuk eksperimen penuh gunakan cache Train/Validation yang sama pada ketiga run, hapus `--max-batches`, dan tetapkan anggaran epoch yang sama.
+
+## Cache Train/Validation penuh
+
+Jalankan builder tanpa batas per kelas. Opsi `--workers` memproses beberapa klip sekaligus. Gunakan perintah yang sama untuk melanjutkan run yang terputus. Setelah selesai, masukkan path cache yang dicetak builder ke perintah audit.
+
+```powershell
+& .\focuslens-venv\Scripts\python.exe -u scripts/build_frame_cache.py --workers 8
+$cache = 'data/processed/frame_cache/GANTI_DENGAN_ID_CACHE'
+& .\focuslens-venv\Scripts\python.exe -m scripts.audit_frame_cache --cache $cache
+```
+
+Audit mencocokkan laporan dan arsip cache dengan manifest, memeriksa ulang bentuk serta tipe array, dan menyimpan jumlah klip yang lolos atau ditolak per kelas di `data/processed/audit/frame_cache.json`.
 
 Lihat [status proyek dan keputusan audit](docs/Project_Status.md) serta [log penggunaan AI](docs/AI_Usage_Log.md).
