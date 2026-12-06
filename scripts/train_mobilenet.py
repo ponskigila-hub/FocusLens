@@ -11,7 +11,10 @@ from torch import nn
 from torch.utils.data import DataLoader
 from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
 
-from train_b0 import ClipDataset, run_epoch
+if __package__:
+    from .train_b0 import ClipDataset, run_epoch
+else:
+    from train_b0 import ClipDataset, run_epoch
 
 
 WEIGHTS = MobileNet_V3_Small_Weights.IMAGENET1K_V1

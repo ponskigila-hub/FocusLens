@@ -93,3 +93,34 @@ Manifest berisi 9.068 baris. Ada 9.067 file video dan satu entri Train yang file
 - Epoch 2 terpilih dengan macro-F1 Validation 0,236 dan accuracy 49,5%. Recall kelas 0 dan 1 sama-sama nol. Validation profil hanya memakai 400 klip pertama sesuai urutan cache, sehingga metrik ini terbatas pada diagnosis. Test belum dievaluasi.
 - Semua konfigurasi direkomendasikan mulai dari batch size 4, seed 42, dan 10 epoch sebagai anggaran awal yang sama. Hapus batas batch dan ukur durasi epoch penuh. Estimasi linear kasar dari profil sekitar 67 detik per epoch M1, dengan campuran batch Train/Validation berbeda sehingga waktu aktual perlu dicatat.
 - Bukti run berada di `data/processed/runs/m1-gpu-profile-20261206/`. Daftar dan ringkasan cache GPU dicocokkan dengan audit lokal. History, checkpoint, dan inferensi CPU diverifikasi. [Panduan GPU](GPU_Handoff.md)
+
+## 7 Desember 2026 — Verifikasi training penuh
+
+RTX 3060 menjalankan M0–M2 pada 6 Desember, masing-masing 10 epoch dengan batch size 4 dan seed 42. Setiap epoch memakai 5.434 klip Train dan 1.652 Validation dari cache yang sama. Total waktu sesi sekitar 35 menit 41 detik.
+
+| Eksperimen | Epoch terbaik | Macro-F1 Validation | Akurasi Validation | Recall kelas 0 / 1 / 2 / 3 |
+|---|---:|---:|---:|---|
+| M0 | 9 | 0,2687 | 50,91% | 0,00% / 0,00% / 50,17% / 67,35% |
+| M1 | 8 | 0,2849 | 48,79% | 0,00% / 7,64% / 50,73% / 58,46% |
+| M2 | 9 | 0,2993 | 50,06% | 0,00% / 14,01% / 62,51% / 42,39% |
+
+M2 epoch 9 terpilih berdasarkan macro-F1 Validation. Dibanding M1, M2 menaikkan recall kelas 1 dari 12/157 ke 22/157 dan menurunkan recall kelas 3. Ketiganya gagal mengenali 19 klip Validation kelas 0. Kesimpulan perbandingan ini berasal dari satu seed.
+
+Hash sembilan file utama dicocokkan, metrik dihitung ulang dari confusion matrix untuk 30 epoch, dan keenam checkpoint menghasilkan empat logit finite pada inferensi CPU. Artefak tersimpan di `data/processed/runs/mobilenet-full-20261206/`. Test belum dijalankan. Evaluasi Test berikutnya memakai checkpoint M2 epoch 9 dan mencatat ukuran sampel serta pengecualian preprocessing.
+
+## 7 Desember 2026 — Evaluasi Test M2
+
+Evaluasi memakai checkpoint M2 epoch 9 yang sudah dipilih melalui Validation. Fingerprint preprocessing cache Test identik dengan cache Train/Validation. Penyiapan cache membutuhkan 361,3 detik dan loop evaluasi CPU dengan batch size 4 membutuhkan 26,8 detik, termasuk pembacaan cache.
+
+Sebanyak 1.733 dari 1.784 klip berlabel lolos preprocessing (97,14%). Sebanyak 51 klip gagal ambang minimal delapan frame wajah, sementara 82 video tanpa label dikecualikan sebelum preprocessing. Macro-F1 Test adalah 0,2394 dan akurasi 46,22% (801/1.733).
+
+| Kelas aktual | Prediksi 0 | Prediksi 1 | Prediksi 2 | Prediksi 3 | Recall |
+|---|---:|---:|---:|---:|---:|
+| 0 · Very Low | 0 | 0 | 4 | 0 | 0,00% (0/4) |
+| 1 · Low | 0 | 2 | 63 | 11 | 2,63% (2/76) |
+| 2 · High | 57 | 13 | 597 | 196 | 69,18% (597/863) |
+| 3 · Very High | 53 | 21 | 514 | 202 | 25,57% (202/790) |
+
+Prediksi kelas mayoritas Train (selalu kelas 2) pada klip Test yang sama memberi akurasi 49,80% dan macro-F1 0,1662. M2 lebih baik menurut macro-F1 dan lebih rendah menurut akurasi. Kinerja pada kelas engagement rendah tetap terbatas, dan kelas 0 hanya mempunyai empat observasi.
+
+Hasil lengkap, cakupan per kelas, serta hash manifest dan checkpoint disimpan di `data/processed/evaluation/m2-epoch9-test.json`. Accuracy dan macro-F1 dihitung ulang dari confusion matrix. Analisis robustness, Grad-CAM, dan benchmark aplikasi masih terbuka.

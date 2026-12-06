@@ -1,4 +1,4 @@
-"""Reconcile all eligible Train/Validation clips with their frame cache."""
+"""Reconcile eligible clips in the requested splits with their frame cache."""
 
 import argparse
 import csv
@@ -12,10 +12,10 @@ import numpy as np
 from scripts.smoke_preprocess import FRAMES, MIN_FACES, SIZE
 
 
-def audit_cache(cache, manifest):
+def audit_cache(cache, manifest, selected_splits=("Train", "Validation")):
     splits = {
         split: {str(label): Counter() for label in range(4)}
-        for split in ("Train", "Validation")
+        for split in selected_splits
     }
     issues = []
     expected_reports = set()
