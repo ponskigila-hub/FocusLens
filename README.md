@@ -6,13 +6,13 @@ Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, mot
 
 ## Progres saat ini
 
-**Phase 3 — Deep Learning, profiling M1 di RTX 3060 selesai** · Pembaruan 6 Desember 2026
+**Phase 4 — Evaluation, hasil Test M2 tersedia** · Pembaruan 7 Desember 2026
 
 Audit lokal menemukan 9.067 video. Sebanyak 8.985 video lolos pemeriksaan metadata. Ada 82 video Test tanpa label dan 1 entri Train dengan file video hilang. Tidak ditemukan irisan ID peserta dan klip antar-split maupun file video dengan SHA-256 identik. Uji CPU berhasil mendekode dan memverifikasi cache untuk 24 klip Train/Validation.
 
 Semua 9.067 video yang tersedia lolos decoding pada frame awal, tengah, dan akhir. Hasil ini mencakup tiga posisi per video. EDA dan notebook awal sudah tersedia.
 
-Cache penuh berisi 7.086 klip Train/Validation. Profil M1 berhasil membaca cache ini dengan batch size 4 dan memproses 100 batch Train serta 100 Validation dalam 7,60 detik di epoch kedua. Berikutnya, jalankan perbandingan penuh M0–M2. [Panduan GPU](docs/GPU_Handoff.md)
+M2 epoch 9 dipilih berdasarkan macro-F1 Validation 0,2993. Pada 1.733 klip Test yang lolos preprocessing, M2 meraih macro-F1 0,2394 dan akurasi 46,22%. Recall dua kelas terendah adalah 0/4 dan 2/76. [Rincian hasil Test](docs/Project_Status.md#7-desember-2026--evaluasi-test-m2)
 
 ## Pipeline yang direncanakan
 
@@ -63,7 +63,7 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Buat cache berversi yang bisa melanjutkan pemrosesan dan mencatat status per klip.
 - [x] Buat cache Train/Validation penuh dan audit pengecualian per kelas.
 
-### Phase 3 — Deep Learning · Sedang berjalan
+### Phase 3 — Deep Learning · Eksperimen utama selesai
 
 - [x] Implementasikan Custom CNN baseline B0 dengan temporal mean pooling.
 - [x] Implementasikan MobileNetV3-Small, konfigurasi M0–M2, loss berbobot, dan penyimpanan checkpoint.
@@ -73,9 +73,12 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Verifikasi pilot satu epoch B0 di GPU dengan batch size 4.
 - [x] Jalankan pilot dua epoch M1 di GPU dan verifikasi checkpoint.
 - [x] Profilkan M1 pada cache penuh dengan batch size 4.
-- [ ] Jalankan eksperimen penuh M0–M2.
+- [x] Jalankan eksperimen penuh M0–M2.
 
-### Phase 4 — Evaluation · Belum dimulai
+### Phase 4 — Evaluation · Sedang berjalan
+
+- [x] Verifikasi hasil Validation dan pilih checkpoint berdasarkan macro-F1.
+- [x] Evaluasi checkpoint terpilih di split Test dan audit cakupan preprocessing.
 
 - [ ] Analisis kurva train/validation, overfitting, dan hasil test setelah konfigurasi dikunci.
 - [ ] Bandingkan macro-F1 dan recall per kelas, analisis pola kesalahan, dan buat contoh Grad-CAM.
@@ -153,5 +156,14 @@ $cache = 'data/processed/frame_cache/GANTI_DENGAN_ID_CACHE'
 ```
 
 Audit mencocokkan laporan dan arsip cache dengan manifest, memeriksa ulang bentuk serta tipe array, dan menyimpan jumlah klip yang lolos atau ditolak per kelas di `data/processed/audit/frame_cache.json`.
+
+## Evaluasi Test M2
+
+Jalankan dari root proyek dengan checkpoint M2 yang sudah dipilih di Validation. Ganti path cache bila diperlukan dan gunakan nama output baru bila mengulang.
+
+```powershell
+& .\focuslens-venv\Scripts\python.exe -u scripts/build_frame_cache.py --splits Test --workers 8
+& .\focuslens-venv\Scripts\python.exe -m scripts.evaluate_mobilenet --checkpoint data/processed/runs/mobilenet-full-20261206/M2-full/best.pt --cache data/processed/frame_cache/f40f993aef2e6c1d --output data/processed/evaluation/m2-epoch9-test.json
+```
 
 Lihat [status proyek dan keputusan audit](docs/Project_Status.md) serta [log penggunaan AI](docs/AI_Usage_Log.md).
