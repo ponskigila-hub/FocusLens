@@ -6,13 +6,13 @@ Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, mot
 
 ## Progres saat ini
 
-**Phase 3 — Deep Learning, cache Train/Validation penuh siap** · Pembaruan 5 Desember 2026
+**Phase 3 — Deep Learning, profiling M1 di RTX 3060 selesai** · Pembaruan 6 Desember 2026
 
 Audit lokal menemukan 9.067 video. Sebanyak 8.985 video lolos pemeriksaan metadata. Ada 82 video Test tanpa label dan 1 entri Train dengan file video hilang. Tidak ditemukan irisan ID peserta dan klip antar-split maupun file video dengan SHA-256 identik. Uji CPU berhasil mendekode dan memverifikasi cache untuk 24 klip Train/Validation.
 
 Semua 9.067 video yang tersedia lolos decoding pada frame awal, tengah, dan akhir. Hasil ini mencakup tiga posisi per video. EDA dan notebook awal sudah tersedia.
 
-Pilot M1 di RTX 3060 berhasil menjalankan dua epoch dengan batch size 4. Cache penuh sekarang berisi 7.086 klip Train/Validation. Sebanyak 115 dari 7.201 klip berlabel ditolak karena terlalu sedikit frame wajah. Berikutnya, ukur throughput pada cache penuh sebelum mengunci konfigurasi M0–M2. [Panduan GPU](docs/GPU_Handoff.md)
+Cache penuh berisi 7.086 klip Train/Validation. Profil M1 berhasil membaca cache ini dengan batch size 4 dan memproses 100 batch Train serta 100 Validation dalam 7,60 detik di epoch kedua. Berikutnya, jalankan perbandingan penuh M0–M2. [Panduan GPU](docs/GPU_Handoff.md)
 
 ## Pipeline yang direncanakan
 
@@ -72,7 +72,8 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Jalankan satu langkah training B0 dan satu epoch pilot pada subset CPU. Muat checkpoint dan verifikasi inferensi di CPU.
 - [x] Verifikasi pilot satu epoch B0 di GPU dengan batch size 4.
 - [x] Jalankan pilot dua epoch M1 di GPU dan verifikasi checkpoint.
-- [ ] Konfirmasi batch size pada cache penuh, lalu jalankan eksperimen M0–M2.
+- [x] Profilkan M1 pada cache penuh dengan batch size 4.
+- [ ] Jalankan eksperimen penuh M0–M2.
 
 ### Phase 4 — Evaluation · Belum dimulai
 

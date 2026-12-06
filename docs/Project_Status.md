@@ -86,3 +86,10 @@ Manifest berisi 9.068 baris. Ada 9.067 file video dan satu entri Train yang file
 - Audit mencocokkan laporan dengan manifest dan membaca ulang seluruh 7.086 arsip, yang berukuran total sekitar 3,18 GB. Tidak ada masalah verifikasi. Builder memakai ulang seluruh 7.201 hasil saat dijalankan kembali. Split Test berada di luar run ini.
 - Seluruh 115 penolakan berasal dari ambang deteksi wajah. Kelas 0 Validation memiliki tingkat penolakan tertinggi, 4 dari 23 (17,4%). Laporkan cakupan preprocessing dan gunakan cache yang sama untuk M0–M2 agar perbandingan konsisten. M2 menghitung bobot dari 5.434 klip Train yang lolos.
 - Cache berada di `data/processed/frame_cache/f40f993aef2e6c1d/` dan ringkasan audit di `data/processed/audit/frame_cache.json`. Berikutnya, profilkan M1 pada RTX 3060 dengan cache penuh untuk menetapkan batch size dan anggaran epoch. [Panduan GPU](GPU_Handoff.md)
+
+## 6 Desember 2026 — Profil M1 dari cache penuh
+
+- RTX 3060 dengan batch size 4 memproses 100 batch Train dan 100 batch Validation per epoch. Waktu loop 20,232 detik pada epoch 1 dan 7,597 detik pada epoch 2. Puncak memori allocator PyTorch 74,388 MiB teralokasi dan 110 MiB direservasi.
+- Epoch 2 terpilih dengan macro-F1 Validation 0,236 dan accuracy 49,5%. Recall kelas 0 dan 1 sama-sama nol. Validation profil hanya memakai 400 klip pertama sesuai urutan cache, sehingga metrik ini terbatas pada diagnosis. Test belum dievaluasi.
+- Semua konfigurasi direkomendasikan mulai dari batch size 4, seed 42, dan 10 epoch sebagai anggaran awal yang sama. Hapus batas batch dan ukur durasi epoch penuh. Estimasi linear kasar dari profil sekitar 67 detik per epoch M1, dengan campuran batch Train/Validation berbeda sehingga waktu aktual perlu dicatat.
+- Bukti run berada di `data/processed/runs/m1-gpu-profile-20261206/`. Daftar dan ringkasan cache GPU dicocokkan dengan audit lokal. History, checkpoint, dan inferensi CPU diverifikasi. [Panduan GPU](GPU_Handoff.md)

@@ -41,7 +41,20 @@ $cache = 'data/processed/frame_cache/f40f993aef2e6c1d'
 python scripts/train_mobilenet.py --experiment M1 --cache $cache --output data/processed/runs/m1-gpu-profile --device cuda --batch-size 4 --epochs 2 --max-batches 100
 ```
 
-Ganti path cache bila dibangun ulang. Profil ini membatasi Train dan Validation masing-masing hingga 100 batch per epoch. Gunakan waktu epoch kedua dan puncak memori untuk menilai batch size. Setelah anggaran epoch ditentukan, jalankan M0–M2 pada cache yang sama dengan direktori output berbeda dan hapus `--max-batches`. Pilih checkpoint dengan macro-F1 Validation. Evaluasi Test setelah konfigurasi dikunci.
+Ganti path cache bila dibangun ulang. Profil ini membatasi Train dan Validation masing-masing hingga 100 batch per epoch. Profil selesai pada 6 Desember 2026. Batch size 4 berhasil dan epoch kedua membutuhkan 7,597 detik.
+
+6. Jalankan ketiga eksperimen dengan cache, batch size, seed, dan anggaran epoch yang sama. Gunakan 10 epoch sebagai anggaran awal. Perintah berikut memproses semua batch Train/Validation dan memberi direktori output tersendiri untuk tiap eksperimen.
+
+```powershell
+$cache = 'data/processed/frame_cache/f40f993aef2e6c1d'
+$env:TORCH_HOME = Join-Path (Get-Location) 'data/processed/torch'
+foreach ($experiment in 'M0', 'M1', 'M2') {
+    python scripts/train_mobilenet.py --experiment $experiment --cache $cache --output "data/processed/runs/$experiment-full" --device cuda --batch-size 4 --epochs 10 --seed 42
+    if ($LASTEXITCODE -ne 0) { throw "Training gagal pada $experiment" }
+}
+```
+
+Simpan `history.json`, `best.pt`, dan `latest.pt` dari setiap run. Bandingkan macro-F1 Validation dan recall per kelas. Evaluasi Test setelah konfigurasi dikunci.
 
 ## Kembalikan hasil ke tim
 
