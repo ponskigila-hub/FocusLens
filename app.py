@@ -9,9 +9,10 @@ import altair as alt
 import cv2
 import streamlit as st
 
+from scripts.classroom_detectors import BLAZEFACE_ASSET
 from scripts.classroom_inference import WINDOW_SECONDS, predict_classroom_video
 from scripts.demo_inference import (
-    CLASSES, DEFAULT_CHECKPOINT, DISPLAY_CLASSES, FRAMES, MIN_FACES, load_model, predict_video,
+    CLASSES, DEFAULT_CHECKPOINT, DISPLAY_CLASSES, FRAMES, MIN_FACES, load_model,
 )
 
 
@@ -38,18 +39,32 @@ def classroom_summary(rows, *, live=False):
     coverage, skipped = st.columns(2)
     coverage.metric("Track dengan estimasi", f"{estimated}/{len(rows)}")
     skipped.metric("Track tanpa estimasi", len(rows) - estimated)
-    st.table([
-        {"Track": f"#{row['id']}", "Keterlihatan wajah": face_visibility(row["detected_frames"]),
-         "Engagement visual": DISPLAY_CLASSES[row["predicted_class"]] if row["predicted_class"] is not None else "—",
-         "Status": {"predicted": "Estimasi tersedia", "insufficient_faces": "Frame wajah kurang",
-                    "ambiguous_track": "Pelacakan ambigu",
-                    "face_not_visible": "Wajah tidak terlihat saat ini"}[row["status"]]}
-        for row in rows
-    ])
-    detail = " pada jendela terakhir yang lengkap" if live else " pada klip ini"
+    table = []
+    for row in rows:
+        cells = {"Track": f"#{row['id']}"}
+        if live:
+            cells["Arah kepala saat ini"] = {
+                "head_turned": "Menoleh", "front": "Menghadap depan",
+                "orientation_calibrating": "Kalibrasi awal", "orientation_unknown": "Belum terbaca", None: "—",
+            }[row.get("head_status")]
+        label = row["predicted_class"]
+        cells["Engagement realtime" if live else "Engagement visual"] = (
+            DISPLAY_CLASSES[label] if label is not None else "—"
+        )
+        cells["Keterlihatan wajah"] = face_visibility(row["detected_frames"])
+        cells["Frame layak"] = f"{row['usable_frames']}/{FRAMES}"
+        cells["Status estimasi"] = {
+            "predicted": "Estimasi tersedia", "insufficient_faces": "Frame wajah kurang",
+            "face_too_small": "Wajah terlalu kecil", "ambiguous_track": "Pelacakan ambigu",
+            "awaiting_new_result": "Mengumpulkan frame baru",
+            "face_not_visible": "Wajah tidak terlihat saat ini",
+        }[row["status"]]
+        table.append(cells)
+    st.table(table)
+    detail = f" selama sekitar {WINDOW_SECONDS} detik terakhir" if live else " pada klip ini"
     st.caption(f"Keterlihatan adalah persentase sampel dengan wajah terdeteksi{detail}.")
     if live and any(row["status"] == "face_not_visible" for row in rows):
-        st.caption("Estimasi disembunyikan saat wajah terlewat pada sampel terbaru.")
+        st.caption("Estimasi disembunyikan saat wajah tidak terlihat.")
 
 
 def uploaded_demo(group):
@@ -59,35 +74,40 @@ def uploaded_demo(group):
     upload = st.file_uploader("Klip video", type=["mp4", "avi", "mov", "webm"], max_upload_size=100)
     if not st.button("Analisis video", type="primary", disabled=upload is None) or upload is None:
         return
+    if not BLAZEFACE_ASSET.is_file():
+        st.error("Model BlazeFace belum tersedia. Ikuti langkah instalasi aset di README FocusLens.")
+        return
     try:
         with st.spinner("Membaca video dan menjalankan model…"):
             model, epoch = current_model()
             with TemporaryDirectory(prefix="focuslens-") as temp:
                 video = Path(temp) / f"clip{Path(upload.name).suffix.lower()}"
                 video.write_bytes(upload.getbuffer())
-                result = (predict_classroom_video if group else predict_video)(video, model)
+                result = predict_classroom_video(video, model, "BlazeFace")
     except FileNotFoundError:
         st.error("Checkpoint M2 belum tersedia. Atur FOCUSLENS_CHECKPOINT ke file best.pt hasil training penuh.")
     except (cv2.error, KeyError, OSError, RuntimeError, UnpicklingError, ValueError):
         st.error("Analisis gagal. Periksa checkpoint M2 atau coba unggah ulang klip dengan format yang didukung.")
     else:
         st.divider()
-        if result is None or result.get("status") == "decode_failure":
+        if result is None:
             st.warning(f"Video tidak bisa dibaca pada {FRAMES} posisi. Coba klip yang lebih panjang atau MP4 lain.")
         elif group:
             st.image(result["preview"], channels="BGR", caption="Satu frame dengan ID track yang terlihat")
             classroom_summary(result["rows"])
             st.caption(f"Total analisis {result['analysis_ms']:.0f} ms · M2 epoch {epoch}")
-        elif result["status"] == "insufficient_faces":
-            st.warning(
-                f"Keterlihatan wajah {face_visibility(result['detected_faces'])}. "
-                f"Minimal {MIN_FACES} diperlukan untuk menampilkan estimasi."
-            )
         else:
-            selected = result["predicted_class"]
+            track = max(result["rows"], key=lambda row: (row["predicted_class"] is not None, row["usable_frames"]),
+                        default=None)
+            if track is None or track["predicted_class"] is None:
+                usable = track["usable_frames"] if track else 0
+                st.warning(f"Terdapat {usable}/{FRAMES} frame layak. Estimasi membutuhkan track stabil "
+                           f"dengan minimal {MIN_FACES} frame layak.")
+                return
+            selected = track["predicted_class"]
             st.subheader(f"Engagement visual · {DISPLAY_CLASSES[selected]}")
             st.write(f"Menurut model, pola visual di klip ini paling mirip kelas **{CLASSES[selected]}** pada data latih.")
-            values = [{"Kelas": label, "Skor": score} for label, score in zip(DISPLAY_CLASSES, result["scores"])]
+            values = [{"Kelas": label, "Skor": score} for label, score in zip(DISPLAY_CLASSES, track["scores"])]
             chart = alt.Chart(alt.Data(values=values)).mark_bar(color="#218275", cornerRadiusEnd=3).encode(
                 x=alt.X("Skor:Q", title="Skor model", scale=alt.Scale(domain=[0, 1]), axis=alt.Axis(format="%")),
                 y=alt.Y("Kelas:N", title=None, sort=list(DISPLAY_CLASSES)),
@@ -96,7 +116,7 @@ def uploaded_demo(group):
             st.altair_chart(chart, width="stretch")
             st.caption("Skor menunjukkan pilihan relatif model. Skor 70% tidak berarti peserta fokus selama 70% waktu.")
             quality, preprocessing, inference = st.columns(3)
-            quality.metric("Keterlihatan wajah", face_visibility(result["detected_faces"]))
+            quality.metric("Keterlihatan wajah", face_visibility(track["detected_frames"]))
             preprocessing.metric("Preprocessing", f"{result['preprocessing_ms']:.0f} ms")
             inference.metric("Inferensi CPU", f"{result['inference_ms']:.0f} ms")
             st.caption(f"MobileNetV3-Small M2 · epoch {epoch}")
@@ -106,8 +126,15 @@ def camera_demo():
     from streamlit_webrtc import WebRtcMode, webrtc_streamer
 
     from scripts.classroom_camera import ClassroomVideoProcessor
+    from scripts.classroom_head_pose import FACE_LANDMARKER_ASSET
 
-    st.write("Pilih kamera depan yang menghadap peserta. Aplikasi mengambil sampel setiap sekitar 0,7 detik.")
+    st.write("Hadap depan sebentar saat memulai. Arah kepala dan engagement tampil di sekitar kotak wajah. "
+             f"Setelah sekitar {WINDOW_SECONDS} detik, engagement diperbarui dengan sampel baru.")
+    if not FACE_LANDMARKER_ASSET.is_file():
+        st.caption("Aset orientasi kepala belum tersedia. Kamera hanya memeriksa keterlihatan wajah.")
+    if not BLAZEFACE_ASSET.is_file():
+        st.error("Model BlazeFace belum tersedia. Ikuti langkah instalasi aset di README FocusLens.")
+        return
     try:
         model, _ = current_model()
     except (FileNotFoundError, KeyError, OSError, RuntimeError, UnpicklingError, ValueError):
@@ -116,23 +143,33 @@ def camera_demo():
     preview_panel, summary_panel = st.columns([3, 2])
     with preview_panel:
         context = webrtc_streamer(
-            key="focuslens-classroom-camera", mode=WebRtcMode.SENDRECV, rtc_configuration={"iceServers": []},
-            media_stream_constraints={"video": {"width": {"ideal": 1280}, "height": {"ideal": 720}},
+            key="focuslens-classroom-camera", mode=WebRtcMode.SENDRECV,
+            rtc_configuration={"iceServers": []},
+            media_stream_constraints={"video": {"width": {"ideal": 1280}, "height": {"ideal": 720},
+                                                "frameRate": {"ideal": 15, "max": 20}},
                                       "audio": False},
-            video_processor_factory=lambda: ClassroomVideoProcessor(model), async_processing=True,
+            video_processor_factory=lambda: ClassroomVideoProcessor(model), async_processing=False,
             translations={"start": "Mulai kamera", "stop": "Hentikan kamera", "select_device": "Pilih kamera"},
         )
 
-    @st.fragment(run_every=1)
+    @st.fragment(run_every=0.4)
     def live_summary():
         processor = context.video_processor
         if processor is None or not context.state.playing:
             return
-        windows, rows, collected = processor.live.snapshot
-        if windows == 0:
+        if processor.error:
+            st.error("Analisis kamera terhenti. Hentikan lalu mulai kamera kembali.")
+            return
+        if processor.input_size:
+            width, height = processor.input_size
+            st.caption(f"Input kamera {width} × {height} px · BlazeFace")
+        if processor.pose_guard is not None and st.button("Kalibrasi ulang arah depan"):
+            processor.live.recalibrate()
+        updates, rows, collected = processor.live.snapshot
+        if updates == 0:
             st.info(f"Mengumpulkan {collected}/{FRAMES} frame. Hasil pertama sekitar {WINDOW_SECONDS} detik.")
         else:
-            st.subheader(f"Ringkasan jendela {windows}")
+            st.subheader("Engagement realtime")
             classroom_summary(rows, live=True)
 
     with summary_panel:
