@@ -152,3 +152,11 @@ Evaluasi pengguna masih terbuka. Untuk sesi berikutnya, minta peserta yang berse
 3. Unggah klip tanpa wajah. Catat apakah peserta memahami pesan kualitas dan tahu cara mencoba lagi.
 
 Gunakan umpan balik ini untuk menilai kegunaan demo. Webcam dan ringkasan sesi masih dalam pengembangan.
+
+## 7 Desember 2026 — Demo kamera kelas
+
+FocusLens sekarang mendukung satu kamera tetap dari tengah bagian depan ruangan. OpenCV mendeteksi beberapa wajah. Tracker menghubungkan kotak wajah berdasarkan tumpang tindih posisi dan memberi ID sementara dalam sesi. Kotak disimpan dalam koordinat relatif agar overlay tetap sejajar saat WebRTC menyesuaikan resolusi. M2 menganalisis setiap urutan wajah secara terpisah. Pada mode langsung, aplikasi mengambil 16 sampel selama sekitar 10 detik dan menampilkan ringkasan jendela terakhir. Track ambigu atau dengan kurang dari delapan deteksi ditampilkan tanpa estimasi.
+
+Pengujian Chrome menggunakan dua klip Validation dari peserta berbeda yang digabung berdampingan pada 960 × 360. Mode unggah serta WebRTC dengan kamera simulasi masing-masing menampilkan dua track dan dua prediksi. Pemeriksaan visual memastikan kotak sejajar pada kedua wajah dan ringkasan terlihat di samping video. Delapan tes otomatis lulus, termasuk pemisahan track, penanganan tumpang tindih ambigu, dan perubahan resolusi frame. Bukti tanpa gambar tersimpan di `data/processed/evaluation/classroom-demo-verification.json`.
+
+Uji ini memverifikasi fungsi stream dan pemisahan track. M2 dilatih dengan crop dari video individu, sehingga akurasi dan cakupan ruang kelas nyata belum diukur. Uji praktis berikutnya memakai kamera fisik dari tengah depan dengan beberapa peserta yang bersedia pada jarak berbeda. Catat peserta yang terdeteksi, track yang terputus, waktu ke ringkasan pertama, dan apakah peserta memahami estimasi serta pesan kualitas. Wajah yang lebih kecil dari ambang detektor 40 × 40 piksel dapat terlewat.
