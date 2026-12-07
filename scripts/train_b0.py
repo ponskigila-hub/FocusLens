@@ -63,10 +63,11 @@ def run_epoch(model, loader, device, max_batches, optimizer=None, class_weights=
     loss_total, weight_total, seen, steps = 0.0, 0.0, 0, 0
     confusion = torch.zeros(4, 4, dtype=torch.int64)
     with torch.set_grad_enabled(training):
-        for frames, labels in loader:
+        for inputs, labels in loader:
+            frames, *extra = (inputs,) if torch.is_tensor(inputs) else inputs
             frames = frames.to(device, dtype=torch.float32).div_(255)
             labels = labels.to(device)
-            logits = model(frames)
+            logits = model(frames, *(value.to(device) for value in extra))
             loss = nn.functional.cross_entropy(logits, labels, weight=class_weights)
             if not torch.isfinite(loss):
                 raise RuntimeError("Non-finite loss")

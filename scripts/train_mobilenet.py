@@ -1,4 +1,4 @@
-"""Train M0, M1, or M2 on DAiSEE clips with a shared MobileNetV3-Small."""
+"""Train a FocusLens MobileNetV3-Small experiment on DAiSEE clips."""
 
 import argparse
 import json
@@ -8,26 +8,40 @@ from time import perf_counter
 import torch
 import torchvision
 from torch import nn
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, WeightedRandomSampler
 from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
 
 if __package__:
+    from .landmark_dataset import load_landmark_data
     from .train_b0 import ClipDataset, run_epoch
 else:
+    from landmark_dataset import load_landmark_data
     from train_b0 import ClipDataset, run_epoch
 
 
 WEIGHTS = MobileNet_V3_Small_Weights.IMAGENET1K_V1
-EXPERIMENTS = {"M0": (0, False), "M1": (2, False), "M2": (2, True)}
+EXPERIMENTS = {
+    "M0": (0, False), "M1": (2, False), "M2": (2, True), "M3": (2, False),
+    "M4": (2, True), "M5": (2, True),
+}
+M4_GRU_HIDDEN_SIZE = 64
 
 
 class MobileNetClipClassifier(nn.Module):
-    def __init__(self, trainable_blocks, weights=None):
+    def __init__(self, trainable_blocks, weights=None, *, gru_hidden_size=None, use_landmarks=False):
         super().__init__()
         backbone = mobilenet_v3_small(weights=weights)
         self.features = backbone.features
         self.pool = backbone.avgpool
-        self.classifier = nn.Linear(backbone.classifier[0].in_features, 4)
+        embedding_size = backbone.classifier[0].in_features
+        self.gru = (nn.GRU(embedding_size, gru_hidden_size, batch_first=True)
+                    if gru_hidden_size is not None else None)
+        self.classifier = nn.Linear(gru_hidden_size or embedding_size, 4)
+        self.landmark_classifier = nn.Linear(9, 4, bias=False) if use_landmarks else None
+        if use_landmarks:
+            nn.init.zeros_(self.landmark_classifier.weight)
+            self.register_buffer("landmark_mean", torch.zeros(8))
+            self.register_buffer("landmark_std", torch.ones(8))
         self.frozen_blocks = len(self.features) - trainable_blocks
         for block in self.features[:self.frozen_blocks]:
             block.requires_grad_(False)
@@ -43,11 +57,22 @@ class MobileNetClipClassifier(nn.Module):
             block.eval()
         return self
 
-    def forward(self, clips):
+    def forward(self, clips, landmarks=None):
         batch, frames = clips.shape[:2]
         frames_rgb = (clips.flatten(0, 1) - self.mean) / self.std
         embeddings = self.pool(self.features(frames_rgb)).reshape(batch, frames, -1)
-        return self.classifier(embeddings.mean(dim=1))
+        if self.gru is not None:
+            _, hidden = self.gru(embeddings)
+            return self.classifier(hidden[-1])
+        logits = self.classifier(embeddings.mean(dim=1))
+        if self.landmark_classifier is not None:
+            if landmarks is None:
+                raise ValueError("M5 requires landmark features for each clip.")
+            coverage = landmarks[:, -1:]
+            normalized = (landmarks[:, :-1] - self.landmark_mean) / self.landmark_std
+            normalized = torch.where(coverage > 0, normalized, 0.0)
+            logits = logits + self.landmark_classifier(torch.cat((normalized, coverage), dim=1))
+        return logits
 
 
 def train(args):
@@ -56,16 +81,36 @@ def train(args):
     device = torch.device(args.device)
     train_data = ClipDataset(args.cache / "Train")
     validation_data = ClipDataset(args.cache / "Validation")
-    counts = torch.bincount(torch.tensor([label for _, label in train_data.examples]), minlength=4)
+    train_labels = torch.tensor([label for _, label in train_data.examples])
+    counts = torch.bincount(train_labels, minlength=4)
     if counts.numel() != 4 or not counts.all():
         raise ValueError("Train cache must contain labels 0–3 and at least one clip per class.")
     class_weights = counts.sum() / (4 * counts) if weighted else None
-    loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True,
-                        generator=torch.Generator().manual_seed(args.seed))
+    use_landmarks = args.experiment == "M5"
+    if use_landmarks:
+        train_data, validation_data, landmark_mean, landmark_std, feature_sha = load_landmark_data(
+            args.landmark_features, args.cache, train_data, validation_data)
+    sampler = None
+    sampler_generator = torch.Generator().manual_seed(args.seed)
+    if args.experiment == "M3":
+        sample_weights = counts.double().rsqrt()[train_labels]
+        sampler = WeightedRandomSampler(sample_weights, len(train_data), replacement=True,
+                                        generator=sampler_generator)
+    loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=sampler is None,
+                        sampler=sampler, generator=torch.Generator().manual_seed(args.seed))
     validation = DataLoader(validation_data, batch_size=args.batch_size)
-    model = MobileNetClipClassifier(trainable_blocks, weights=WEIGHTS).to(device)
+    gru_hidden_size = M4_GRU_HIDDEN_SIZE if args.experiment == "M4" else None
+    model = MobileNetClipClassifier(trainable_blocks, weights=WEIGHTS,
+                                    gru_hidden_size=gru_hidden_size, use_landmarks=use_landmarks).to(device)
+    head_parameters = list(model.classifier.parameters())
+    if model.gru is not None:
+        head_parameters.extend(model.gru.parameters())
+    if use_landmarks:
+        model.landmark_mean.copy_(landmark_mean)
+        model.landmark_std.copy_(landmark_std)
+        head_parameters.extend(model.landmark_classifier.parameters())
     optimizer = torch.optim.Adam([
-        {"params": model.classifier.parameters(), "lr": 0.001},
+        {"params": head_parameters, "lr": 0.001},
         {"params": [p for p in model.features.parameters() if p.requires_grad], "lr": 0.0001},
     ])
     config = {
@@ -75,6 +120,14 @@ def train(args):
         "class_weights": class_weights.tolist() if weighted else None,
         "classifier_lr": 0.001, "backbone_lr": 0.0001,
     }
+    if sampler is not None:
+        config["sampling"] = "inverse_sqrt_train_frequency"
+    if gru_hidden_size is not None:
+        config["gru_hidden_size"] = gru_hidden_size
+        config["cpu_threads"] = torch.get_num_threads()
+    if use_landmarks:
+        config["landmark_features"] = str(args.landmark_features)
+        config["landmark_features_sha256"] = feature_sha
     if weighted:
         class_weights = class_weights.to(device)
     history = []
@@ -119,11 +172,14 @@ def main():
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--max-batches", type=int, default=0)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--landmark-features", type=Path)
     args = parser.parse_args()
     if min(args.batch_size, args.epochs) < 1 or args.max_batches < 0:
         parser.error("Batch size and epochs must be positive and max-batches nonnegative.")
     if args.output.exists():
         parser.error("Choose a new output directory.")
+    if (args.experiment == "M5") != (args.landmark_features is not None):
+        parser.error("--landmark-features is required for M5 and only used by M5.")
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA is unavailable in this PyTorch environment.")
     train(args)

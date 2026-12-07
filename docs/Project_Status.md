@@ -124,3 +124,31 @@ Sebanyak 1.733 dari 1.784 klip berlabel lolos preprocessing (97,14%). Sebanyak 5
 Prediksi kelas mayoritas Train (selalu kelas 2) pada klip Test yang sama memberi akurasi 49,80% dan macro-F1 0,1662. M2 lebih baik menurut macro-F1 dan lebih rendah menurut akurasi. Kinerja pada kelas engagement rendah tetap terbatas, dan kelas 0 hanya mempunyai empat observasi.
 
 Hasil lengkap, cakupan per kelas, serta hash manifest dan checkpoint disimpan di `data/processed/evaluation/m2-epoch9-test.json`. Accuracy dan macro-F1 dihitung ulang dari confusion matrix. Analisis robustness, Grad-CAM, dan benchmark aplikasi masih terbuka.
+
+## 7 Desember 2026 — Demo video di CPU
+
+Demo Streamlit mengunggah satu klip dan menggunakan pipeline wajah yang sama dengan training. Klip yang tidak bisa didekode di 16 posisi atau memiliki kurang dari 8 frame dengan wajah menghasilkan pesan kualitas. Klip yang lolos menampilkan estimasi kelas, empat skor softmax, jumlah frame dengan wajah, dan waktu preprocessing serta inferensi. Salinan sementara video dihapus setelah analisis. Checkpoint diambil dari M2 epoch 9 yang dipilih melalui Validation.
+
+### Benchmark CPU
+
+Benchmark memakai 12 klip Validation, tiga per kelas, dengan satu panggilan warm-up dan empat thread PyTorch CPU. Seluruh 12 klip menghasilkan prediksi. Estimasi waktu mencakup decoding dan crop pada tahap preprocessing, serta konversi tensor dan forward pass pada tahap inferensi.
+
+| Tahap | Median | P95 |
+|---|---:|---:|
+| Preprocessing | 288,58 ms | 856,59 ms |
+| Inferensi | 17,25 ms | 37,59 ms |
+| Total analisis per klip | 310,47 ms | 871,65 ms |
+
+Total analisis berasal dari jumlah waktu per klip. Pengukuran tidak mencakup unggah browser, render grafik, atau pemuatan checkpoint sebesar 6,68 MB. Pemuatan model diukur terpisah (79,21 ms). P95 dari 12 klip adalah estimasi kasar. Bukti ada di `data/processed/evaluation/m2-demo-cpu-benchmark.json`.
+
+### Evaluasi praktis
+
+Uji integrasi Streamlit mencakup unggah AVI dari Validation, unggah MP4 hasil konversi, file rusak, dan MP4 tanpa wajah. Kedua klip valid menampilkan prediksi, grafik, dan tiga metrik. Input rusak dan tanpa wajah menghasilkan pesan kualitas tanpa prediksi.
+
+Evaluasi pengguna masih terbuka. Untuk sesi berikutnya, minta peserta yang bersedia menyelesaikan tiga tugas. Gunakan klip yang boleh dipakai untuk demo dan hindari menyimpan rekaman peserta dalam log.
+
+1. Unggah klip valid dan jalankan analisis. Catat apakah peserta menyelesaikan tugas dan berapa lama.
+2. Minta peserta menjelaskan prediksi, skor, dan jumlah frame dengan wajah. Catat bagian yang membingungkan.
+3. Unggah klip tanpa wajah. Catat apakah peserta memahami pesan kualitas dan tahu cara mencoba lagi.
+
+Gunakan umpan balik ini untuk menilai kegunaan demo. Webcam dan ringkasan sesi masih dalam pengembangan.
