@@ -160,3 +160,40 @@ FocusLens sekarang mendukung satu kamera tetap dari tengah bagian depan ruangan.
 Pengujian Chrome menggunakan dua klip Validation dari peserta berbeda yang digabung berdampingan pada 960 × 360. Mode unggah serta WebRTC dengan kamera simulasi masing-masing menampilkan dua track dan dua prediksi. Pemeriksaan visual memastikan kotak sejajar pada kedua wajah dan ringkasan terlihat di samping video. Delapan tes otomatis lulus, termasuk pemisahan track, penanganan tumpang tindih ambigu, dan perubahan resolusi frame. Bukti tanpa gambar tersimpan di `data/processed/evaluation/classroom-demo-verification.json`.
 
 Uji ini memverifikasi fungsi stream dan pemisahan track. M2 dilatih dengan crop dari video individu, sehingga akurasi dan cakupan ruang kelas nyata belum diukur. Uji praktis berikutnya memakai kamera fisik dari tengah depan dengan beberapa peserta yang bersedia pada jarak berbeda. Catat peserta yang terdeteksi, track yang terputus, waktu ke ringkasan pertama, dan apakah peserta memahami estimasi serta pesan kualitas. Wajah yang lebih kecil dari ambang detektor 40 × 40 piksel dapat terlewat.
+
+## 7 Desember 2026 — Perbandingan detektor wajah kelas
+
+Mode Video kelas dapat menjalankan Haar dan MediaPipe BlazeFace Full-Range pada klip yang sama. Kamera langsung mendukung pilihan detektor. Tracker dan checkpoint M2 dipakai bersama. Untuk model engagement, kedua jalur memakai batas kotak wajah 40 × 40 piksel dan delapan frame layak. BlazeFace dapat menampilkan track dengan kotak lebih kecil, dengan status **Wajah terlalu kecil** ketika frame layak kurang.
+
+Dalam uji lokal dari dua klip Validation yang digabung, kedua detektor menghasilkan 32 kotak pada 16 sampel frontal dan memberi dua estimasi. Pada versi yang mengecilkan peserta kedua, keduanya memberi satu estimasi. Rata-rata waktu deteksi dan pelacakan di klip frontal adalah 29,71 ms per sampel untuk Haar dan 5,75 ms untuk BlazeFace pada satu pengukuran. Uji integrasi Streamlit memverifikasi tabel perbandingan, callback kamera simulasi BlazeFace memberi dua estimasi, dan sepuluh tes otomatis lulus. Bukti ada di `data/processed/evaluation/classroom-detector-comparison.json`. Kinerja pada kamera fisik dan peserta yang benar-benar menoleh masih terbuka.
+
+### Uji ulang video kelas kiriman pengguna
+
+Video 1080p berdurasi 17,72 detik menunjukkan pergerakan kamera dan pengajar yang sesekali menutupi peserta. Saat tracking ikut memakai 16 sampel estimasi, kedua detektor menghasilkan 20 ID walau jumlah orang yang terlihat per frame jauh lebih sedikit. Pratinjau lama juga memilih frame dengan deteksi terbanyak secara terpisah.
+
+Video unggahan sekarang memakai frame tambahan untuk pelacakan dengan target sekitar 5 Hz untuk klip pendek. Estimasi M2 tetap memakai 16 posisi semula. Pratinjau memakai timestamp tengah yang sama. Pada video kiriman pengguna, kedua jalur memproses 102 frame tracking dan memakai pratinjau detik 9,4.
+
+| Detektor | Kotak di 16 sampel | ID sebelum → sesudah | Estimasi sebelum → sesudah |
+|---|---:|---:|---:|
+| Haar | 58 | 20 → 15 | 1 → 1 |
+| BlazeFace | 54 | 20 → 13 | 2 → 3 |
+
+Pada frame pratinjau yang sama, terlihat kotak BlazeFace di belakang kepala pengajar. Track tersebut tidak menampilkan kelas. Pengujian mengukur fragmentasi dan cakupan pipeline pada satu video, tanpa anotasi identitas track atau engagement. Bukti numerik ada di `data/processed/evaluation/8196808-detector-before.json` dan `data/processed/evaluation/8196808-detector-after.json`.
+
+Mode Kamera langsung kini memeriksa status wajah dan orientasi kepala sekitar setiap 0,2 detik, dengan refresh tabel setiap 0,4 detik. Checkpoint M2 tetap memakai 16 sampel per jendela. Saat kepala berpaling, orientasi tidak terbaca, atau wajah terlewat, label engagement lama disembunyikan. Pada replay lokal, frame kosong yang dimasukkan 0,21 detik setelah hasil pertama membuat status berubah sebelum sampel M2 berikutnya. Tes dengan orientasi simulasi juga memverifikasi bahwa label lama ditahan saat kotak wajah masih ada. Empat belas tes otomatis lulus. Aset Face Landmarker perlu tersedia untuk pemeriksaan orientasi. Latensi webcam fisik belum diukur.
+
+Overlay kamera selanjutnya memakai orientasi sebagai status utama. Target sampling status menjadi 0,15 detik dan refresh tabel 0,25 detik. Setiap track memakai tiga pengukuran stabil untuk menetapkan arah depan awal. Perubahan yaw 10° atau pitch 12° memicu status Menoleh, dengan ambang pemulihan lebih rendah untuk mengurangi perubahan label akibat jitter. Uji otomatis mendeteksi perubahan yaw simulasi 11° sebelum sampel M2 berikutnya. Pada replay klip 1080p, pemrosesan status CPU memiliki median 54,06 ms dan P95 75,40 ms pada 30 pembaruan, di luar WebRTC dan inferensi M2. Tidak ada ground truth sudut di klip tersebut. Aset dan model tidak mengukur arah pandangan mata. Lima belas tes otomatis lulus.
+
+### Perbaikan kamera dan tampilan engagement
+
+Laporan webcam menunjukkan status Menoleh saat peserta menghadap kamera, sekaligus mengosongkan engagement meski 16 dari 16 sampel layak. Kamera kini memakai lima pengukuran stabil untuk acuan tiap track serta menyediakan tombol kalibrasi ulang. Perubahan arah terukur dari acuan itu. Estimasi M2 dari jendela terakhir tampil di kolom sendiri selama wajah masih terdeteksi.
+
+Demo memakai BlazeFace di semua mode. Proses deteksi, pelacakan, dan inferensi berjalan di luar alur pratinjau dan mengambil sampel terbaru yang tersedia saat CPU sibuk. Browser meminta resolusi 1280 × 720 pada 15 fps sebagai preferensi dan aplikasi menampilkan resolusi masukan aktual.
+
+Pengujian browser memakai gabungan dua video DAiSEE Validation sebagai unggahan dan sumber kamera simulasi. Kedua jalur menghasilkan estimasi untuk dua track. Enam belas tes otomatis lulus. Latensi, kualitas gambar, dan ketepatan arah kepala pada webcam fisik masih perlu diuji. Hasil lokal tersimpan di `data/processed/evaluation/classroom-demo-verification.json`.
+
+### Pembaruan engagement selama kamera berjalan
+
+Kamera kini menampilkan kelas M2 di bawah kotak wajah dan di tabel. Setelah 16 sampel pertama terkumpul, sampel baru menggantikan yang terlama dan memicu inferensi dengan target sekitar 0,67 detik. Jendela sekitar 10 detik mempertahankan rentang input model. Jika track hilang, label lama disembunyikan dan prediksi untuk ID yang sama menunggu minimal delapan crop baru.
+
+Pada replay video kelas 1080p dengan BlazeFace, Face Landmarker, dan checkpoint M2, pembaruan pertama terjadi di detik 10,0. Dari 12 pembaruan, tujuh menghasilkan setidaknya satu estimasi. Median selang pembaruan pada timestamp video adalah 0,60 detik. Median pemrosesan CPU saat ada estimasi adalah 69,1 ms. Pengukuran ini memakai replay lokal tanpa WebRTC.

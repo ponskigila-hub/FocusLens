@@ -1,8 +1,33 @@
-# Handoff Training FocusLens
+# Handoff FocusLens
 
-## Titik serah terima
+## Handoff perbaikan saat ini
 
-Laptop CPU dipakai untuk audit, EDA, verifikasi preprocessing dan cache, serta uji fungsi baseline. Mesin GPU mengambil alih saat mulai mengukur throughput training dan kebutuhan VRAM. Pembuatan cache bisa berjalan di CPU pada mesin yang memiliki salinan DAiSEE, termasuk mesin training.
+M2 epoch 9 adalah model demo. Macro-F1 Validation 0,2993 dan recall Very Low 0/19. M3 (oversampling), M4 (GRU), dan M5 (fitur mata/kepala) sudah diuji dan tidak memenuhi kriteria penerimaan Validation. [Analisis eksperimen](Analisis_Kesalahan_M2.md)
+
+### Uji dan perbaiki demo di CPU
+
+1. Siapkan kode versi terbaru, aset BlazeFace dan Face Landmarker dari README, serta `M2-full/best.pt`. Buka **Kamera langsung** dari laptop yang terhubung ke kamera. Dataset DAiSEE dan cache tidak diperlukan untuk tes ini. [Panduan menjalankan demo](../README.md#menjalankan-demo-lokal)
+2. Uji beberapa relawan di kamera depan ruangan. Catat hasil saat semua menghadap depan, satu orang menoleh lalu kembali, wajah tertutup sebentar, dan peserta berada di jarak berbeda. Catat resolusi aktual, jumlah wajah yang terlihat dan mendapat estimasi, ID yang putus atau tertukar, waktu respons arah kepala, serta bila pratinjau tersendat. Biarkan kamera berjalan melewati hasil pertama sekitar 10 detik untuk melihat pembaruan berikutnya.
+3. Kalau ID terputus atau hasil sering hilang, ulangi perubahan pelacakan dengan klip yang sama dan bandingkan jumlah ID putus serta cakupan estimasi sebelum dan sesudah. Pakai catatan skenario atau klip yang diizinkan untuk dibagikan. Untuk menilai kelas engagement, diperlukan label pembanding yang terpisah dari pengamatan arah kepala.
+
+### Eksperimen model di GPU
+
+Jika targetnya meningkatkan macro-F1, satu eksperimen yang bisa dicoba adalah augmentasi crop ringan pada Train M2, misalnya sedikit pergeseran dan perubahan skala. Pakai transformasi yang konsisten dalam tiap klip. Ini menguji sensitivitas terhadap variasi crop kamera sambil mempertahankan arsitektur dan loss M2. Perlakukan sebagai konfigurasi kandidat baru yang perlu diimplementasikan. Perintah M2 di bawah mereproduksi baseline.
+
+Gunakan cache Train/Validation yang sama dengan run referensi, batch size 4, 10 epoch, seed 42, dan seluruh batch. Untuk membandingkan, siapkan `history.json` referensi M2 dari ZIP full run. Dari root proyek, contoh perintah Git Bash setelah training kandidat selesai:
+
+```bash
+python -m scripts.check_validation_candidate \
+  --reference data/processed/runs/mobilenet-full-20261206/M2-full/history.json \
+  --candidate data/processed/runs/m2-crop-augmentation/history.json \
+  --output data/processed/evaluation/m2-crop-augmentation-validation.json
+```
+
+Periksa peningkatan macro-F1, recall Very Low di atas nol, recall Low minimal setara M2, serta penurunan recall High dan Very High maksimal lima poin persentase per kelas. Pakai Validation untuk keputusan kandidat. Saat mengirim hasil, sertakan patch atau branch, `history.json`, `best.pt`, laporan perbandingan dengan confusion matrix dan recall per kelas, serta konfigurasi dan waktu training. Gunakan nama output baru untuk setiap run. Pertahankan checkpoint M2 untuk demo sampai pengganti lolos pemeriksaan.
+
+## Riwayat dan reproduksi training GPU
+
+Laptop CPU dipakai untuk audit, EDA, verifikasi preprocessing dan cache, serta uji fungsi baseline. Mesin GPU menjalankan profil throughput dan VRAM serta training penuh M0–M2. Pembuatan cache bisa berjalan di CPU pada mesin yang memiliki salinan DAiSEE, termasuk mesin training.
 
 ## Pilot GPU
 
@@ -60,4 +85,4 @@ Simpan `history.json`, `best.pt`, dan `latest.pt` dari setiap run. Bandingkan ma
 
 - Sertakan konfigurasi run, versi library, informasi hardware, hasil training dan validation, serta checkpoint terbaik.
 - Simpan cache, dataset, dan checkpoint secara lokal. Bagikan artefak dengan tim sesuai ketentuan akses DAiSEE.
-- B0 tersedia sebagai pilot lama. Resume training dan evaluasi final masih dalam pengembangan.
+- B0 tersedia sebagai pilot lama. Evaluasi Test M2 sudah selesai. [Hasil Test](Project_Status.md#7-desember-2026--evaluasi-test-m2)

@@ -14,18 +14,21 @@ Semua 9.067 video yang tersedia lolos decoding pada frame awal, tengah, dan akhi
 
 M2 epoch 9 dipilih berdasarkan macro-F1 Validation 0,2993. Pada 1.733 klip Test yang lolos preprocessing, M2 meraih macro-F1 0,2394 dan akurasi 46,22%. Recall dua kelas terendah adalah 0/4 dan 2/76. [Rincian hasil Test](docs/Project_Status.md#7-desember-2026--evaluasi-test-m2)
 
-## Pipeline yang direncanakan
+Untuk melanjutkan, mulai dari uji webcam fisik dan perbaikan pelacakan. Eksperimen model selanjutnya memakai Validation sebagai pembanding. [Handoff perbaikan](docs/GPU_Handoff.md#handoff-perbaikan-saat-ini)
+
+## Pipeline yang berjalan
 
 | Langkah | Input dan proses | Keluaran |
 |---|---|---|
 | Audit dan pembagian data | Cocokkan klip dengan label, pertahankan split peserta resmi, dan periksa integritas video. CSV split menjadi sumber utama dan `AllLabels.csv` menjadi cadangan untuk Train/Validation. | Manifest dengan path relatif, sumber label, status per klip, dan ringkasan audit. |
 | Eksplorasi data | Ukur distribusi kelas, jumlah peserta, durasi, FPS, resolusi, dan keberhasilan deteksi wajah. | Tabel serta grafik EDA dan catatan pengecualian. |
-| Preprocessing dan cache | Sampling seragam 16 frame, deteksi serta crop wajah, penanganan frame bermasalah, dan resize RGB ke 112 × 112 sebagai konfigurasi awal. | Cache sekuens `uint8` dan input model berbentuk `[batch, frames, channels, height, width]`. |
+| Preprocessing dan cache DAiSEE | Ambil 16 posisi yang tersebar merata per klip. Deteksi wajah dengan Haar Cascade, beri margin pada crop, dan resize RGB ke 112 × 112. Klip butuh minimal 8 crop wajah layak. Posisi yang hilang diisi dengan crop terdekat yang tersedia. | Cache sekuens `uint8` untuk training, Validation, dan Test serta catatan klip yang ditolak. |
 | Training dan validasi | Normalisasi RGB menurut statistik ImageNet, ekstrak fitur dari setiap frame dengan MobileNetV3-Small, lalu rata-ratakan embedding untuk klasifikasi klip. Bandingkan M0–M2 dengan data dan preprocessing yang sama. | Loss, macro-F1, recall per kelas, konfigurasi, dan checkpoint terbaik berdasarkan macro-F1 Validation. |
-| Evaluasi | Gunakan test setelah konfigurasi dikunci. Ukur macro-F1, recall per kelas, confusion matrix, ketahanan terhadap perubahan visual, dan biaya komputasi. | Perbandingan performa, analisis kesalahan, dan dasar pemilihan model aplikasi. |
-| Aplikasi | Jalankan preprocessing yang kompatibel dan inferensi dari checkpoint terlatih melalui Streamlit. Ukur latensi CPU dan evaluasi alur dengan pengguna yang bersedia. | Perkiraan engagement, ringkasan sesi, dan bukti evaluasi praktis. |
+| Evaluasi | Pilih checkpoint di Validation, lalu ukur macro-F1, recall per kelas, confusion matrix, dan cakupan preprocessing pada Test. Eksperimen lanjutan M3–M5 dibandingkan di Validation. | M2 epoch 9 untuk demo, hasil Test, dan analisis kesalahan. |
+| Aplikasi · unggahan | BlazeFace mendeteksi wajah dan tracker memberi ID sementara. M2 menilai tiap track pada 16 posisi yang tersebar merata dalam klip. | Pratinjau wajah, engagement per track, dan status kualitas input. |
+| Aplikasi · kamera langsung | WebRTC mengirim video ke pratinjau. Worker CPU mengambil frame terbaru yang tersedia untuk BlazeFace, pelacakan, dan Face Landmarker untuk orientasi kepala. Setelah 16 sampel terkumpul, setiap sampel baru menggeser jendela M2 sekitar 10 detik. | Arah kepala saat ini dan engagement yang diperbarui dengan target selang sekitar 0,67 detik. |
 
-Model menerima frame RGB. CSV menyediakan label dan metadata pendukung. Target Engagement memakai empat label DAiSEE asli, yaitu `0` Very Low, `1` Low, `2` High, dan `3` Very High.
+Kedua jalur aplikasi memakai input RGB 112 × 112, urutan 16 frame, dan minimal 8 crop layak seperti pelatihan. Perbedaan Haar pada cache dan BlazeFace pada demo dapat menghasilkan cakupan dan crop yang berbeda. Angka Test berasal dari jalur cache DAiSEE. Target memakai empat label asli, yaitu `0` Very Low, `1` Low, `2` High, dan `3` Very High.
 
 ### Rencana eksperimen
 
@@ -49,9 +52,9 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Verifikasi Python 3.11.9 dan dependensi audit di lingkungan lokal CPU.
 - [x] Buat README, catatan status, dan log penggunaan AI.
 - [ ] Finalisasi konfigurasi proyek dan panduan setup yang bisa direproduksi di Windows dan Colab.
-- [ ] Verifikasi PyTorch CPU lokal serta kompatibilitas CUDA dan VRAM pada mesin training anggota tim.
+- [x] Verifikasi PyTorch CPU lokal serta kompatibilitas CUDA dan VRAM lewat pilot di mesin training anggota tim.
 
-### Phase 2 — Dataset Engineering · Pipeline teruji pada subset
+### Phase 2 — Dataset Engineering · Cache penuh tersedia
 
 - [x] Temukan klip dan label DAiSEE dari tiga split resmi.
 - [x] Buat manifest, catat sumber label dan pengecualian, serta cek irisan ID peserta dan klip.
@@ -62,6 +65,7 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Buat EDA dan notebook penelitian awal.
 - [x] Buat cache berversi yang bisa melanjutkan pemrosesan dan mencatat status per klip.
 - [x] Buat cache Train/Validation penuh dan audit pengecualian per kelas.
+- [x] Buat cache Test untuk evaluasi M2 dan catat cakupan preprocessing.
 
 ### Phase 3 — Deep Learning · Eksperimen utama selesai
 
@@ -84,20 +88,22 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Uji agregasi temporal dengan GRU M4 dan sensitivitas urutan frame. M2 tetap terpilih. [Hasil M4](docs/Analisis_Kesalahan_M2.md#hasil-eksperimen-m4)
 - [x] Uji fitur landmark mata dan kepala pada M5. Macro-F1 naik sedikit, dengan penurunan recall High yang melewati ambang. M2 tetap terpilih. [Hasil M5](docs/Analisis_Kesalahan_M2.md#hasil-eksperimen-m5)
 
-- [ ] Analisis kurva train/validation, overfitting, dan hasil test setelah konfigurasi dikunci.
-- [ ] Bandingkan macro-F1 dan recall per kelas, analisis pola kesalahan, dan buat contoh Grad-CAM.
+- [ ] Lengkapi analisis kurva Train/Validation dan overfitting.
+- [ ] Buat contoh Grad-CAM.
 - [ ] Uji robustness dan ukur latensi, memori, ukuran model, serta waktu training.
-- [ ] Pilih model deployment berdasarkan trade-off dan ekspor checkpoint.
+- [x] Pilih M2 untuk demo dan verifikasi checkpoint dapat dimuat di CPU.
 
 ### Phase 5 — Application · Sedang berjalan
 
 - [x] Integrasikan checkpoint M2, preprocessing, unggah video, dan pemeriksaan kualitas input ke Streamlit.
 - [x] Uji alur aplikasi dan ukur preprocessing serta inferensi di CPU.
 - [x] Implementasikan mode video kelas dan kamera langsung dengan beberapa track wajah.
+- [x] Gunakan BlazeFace di semua mode demo, kalibrasi orientasi kepala, dan pindahkan analisis ke worker kamera.
+- [x] Perbarui engagement kamera melalui jendela bergerak dan verifikasi pembaruan lewat replay 1080p serta tes otomatis.
 - [ ] Uji menggunakan webcam fisik di ruangan demo.
 - [ ] Kumpulkan bukti evaluasi praktis bersama pengguna yang bersedia.
 
-### Phase 6 — Documentation and Verification · Belum dimulai
+### Phase 6 — Documentation and Verification · Panduan awal tersedia
 
 - [ ] Lengkapi panduan menjalankan training, evaluasi, dan aplikasi.
 - [ ] Susun laporan teknis sesuai rubrik 2026/2027 dengan hasil eksperimen dan evaluasi praktis.
@@ -173,7 +179,15 @@ Jalankan dari root proyek dengan checkpoint M2 yang sudah dipilih di Validation.
 
 ## Menjalankan demo lokal
 
-Gunakan virtual environment yang sudah memiliki PyTorch CPU, TorchVision, OpenCV, dan Streamlit. Demo diuji dengan Streamlit 1.67.0. Aplikasi memuat `best.pt` untuk M2 epoch 9 dari hasil training penuh. Jika checkpoint disimpan di lokasi lain, atur `FOCUSLENS_CHECKPOINT` ke path checkpoint tersebut. GitHub berisi kode dan panduan. Checkpoint perlu tersedia di mesin yang menjalankan demo.
+Gunakan virtual environment dengan PyTorch, TorchVision, NumPy, dan OpenCV. Instal dependensi demo dari bagian aset di bawah. Aplikasi memuat `data/processed/runs/mobilenet-full-20261206/M2-full/best.pt` untuk M2 epoch 9. Jika checkpoint disimpan di lokasi lain, atur `FOCUSLENS_CHECKPOINT` ke path tersebut. Untuk menjalankan demo cukup siapkan checkpoint dan aset detektor. Dataset dan cache dipakai untuk eksperimen dan evaluasi DAiSEE.
+
+Di Git Bash pada Windows, jalankan dari root proyek.
+
+```bash
+OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 ./focuslens-venv/Scripts/python.exe -m streamlit run app.py --server.address 127.0.0.1
+```
+
+Perintah PowerShell berikut menjalankan demo yang sama.
 
 ```powershell
 $env:OMP_NUM_THREADS = '4'
@@ -184,16 +198,33 @@ $env:MKL_NUM_THREADS = '4'
 Buka alamat yang dicetak Streamlit, biasanya `http://127.0.0.1:8501`. Pilih salah satu mode.
 
 - **Video kelas.** Unggah klip sekitar 10 detik dari satu kamera tetap. Aplikasi menampilkan satu frame dengan kotak wajah dan tabel estimasi per ID track.
-- **Kamera langsung.** Mode ini memakai `streamlit-webrtc` 0.79.1. Jalankan aplikasi pada komputer yang terhubung ke kamera, pilih kamera dari pengaturan komponen, lalu klik **Mulai kamera** dan izinkan akses video. Hasil pertama muncul setelah 16 sampel selama sekitar 10 detik jika stream stabil.
+- **Kamera langsung.** Mode ini memakai `streamlit-webrtc` 0.79.1. Jalankan aplikasi pada komputer yang terhubung ke kamera, pilih kamera dari pengaturan komponen, lalu klik **Mulai kamera** dan izinkan akses video. Hadap depan sebentar agar lima pengukuran stabil menjadi acuan tiap ID. Jika posisi acuannya meleset, hadap depan dan klik **Kalibrasi ulang arah depan**. Pemeriksaan arah kepala menargetkan satu pembaruan setiap 0,18 detik. Engagement memakai 16 sampel dari sekitar 10 detik terakhir. Setelah pengumpulan awal, satu sampel baru menggantikan yang paling lama dengan target pembaruan sekitar 0,67 detik, sesuai ketersediaan frame dan kapasitas CPU.
 - **Satu wajah.** Unggah klip sekitar 10 detik untuk melihat empat skor kelas, kualitas deteksi wajah, dan timing CPU.
 
-Untuk demo kelas, letakkan kamera di tengah bagian depan ruangan dan arahkan ke beberapa peserta yang bersedia. Usahakan wajah tidak saling tertutup. Aplikasi menggunakan ID sementara berdasarkan posisi. Track ambigu atau dengan kurang dari 8 frame wajah tidak diberi estimasi. Deteksi Haar membutuhkan kotak wajah minimal 40 × 40 piksel pada frame sumber. Ketepatan klasifikasi dalam satu ruangan masih perlu dievaluasi. [Catatan uji demo kelas](docs/Project_Status.md#7-desember-2026--demo-kamera-kelas)
+Untuk demo kelas, letakkan kamera di tengah bagian depan ruangan dan arahkan ke beberapa peserta yang bersedia. Usahakan wajah tidak saling tertutup. Aplikasi menggunakan ID sementara berdasarkan posisi. Track ambigu atau dengan kurang dari 8 frame layak tidak diberi estimasi. Prediksi M2 memakai kotak wajah minimal 40 × 40 piksel pada frame sumber. Ketepatan klasifikasi dalam satu ruangan masih perlu dievaluasi. [Catatan uji demo kelas](docs/Project_Status.md#7-desember-2026--demo-kamera-kelas)
 
 Buka **Apa arti hasil ini?** di aplikasi untuk melihat padanan empat kelas. Contohnya, **#2 Tinggi** berarti pola visual wajah pada track #2 paling mirip kelas `High` di DAiSEE pada jendela itu, menurut model.
 
-**Keterlihatan wajah 75% (12/16)** berarti detektor menemukan wajah pada 12 dari 16 sampel. Mode langsung memakai jendela lengkap terakhir untuk persentase. Jika wajah hilang dari sampel terbaru, status berubah menjadi **Wajah tidak terlihat saat ini** dan estimasinya disembunyikan. Wajah yang kembali setelah putus pelacakan dapat mendapat ID baru.
+**Keterlihatan wajah 75% (12/16)** berarti detektor menemukan wajah pada 12 dari 16 sampel. Kolom **Arah kepala saat ini** mengikuti pengukuran terbaru. Label **Engagement realtime** di sekitar kotak wajah dan di tabel menampilkan estimasi M2 dari jendela bergerak sekitar 10 detik. Label tetap tampil saat peserta menoleh selama wajah masih terdeteksi dan track memenuhi syarat. Jika wajah hilang, estimasi disembunyikan. Jika wajah kembali dalam sekitar tiga detik dengan posisi yang cocok dan tanpa benturan track, ID dapat dipakai kembali. Model menunggu minimal delapan frame wajah layak yang baru sebelum menampilkan estimasi lagi.
 
-Untuk mengulang benchmark, gunakan nama output baru jika file sudah ada.
+Overlay kamera menampilkan **Menghadap depan** atau **Menoleh** dari pengukuran terbaru. Perubahan relatif terhadap posisi acuan sebesar 12° ke samping atau 16° ke atas/bawah pada dua pengukuran berturut-turut memicu label **Menoleh**. Ambang kembali ke arah depan lebih rendah agar label tidak berkedip. Pengukuran ini memakai orientasi kepala.
+
+### Aset deteksi dan pengujian kamera
+
+Semua mode demo memakai BlazeFace. Mode kamera memakai Face Landmarker untuk orientasi kepala. Di mesin baru, instal dependensi dan unduh kedua aset sebelum menjalankan demo. Versi di bawah sesuai lingkungan lokal yang diuji.
+
+```bash
+./focuslens-venv/Scripts/python.exe -m pip install streamlit==1.67.0 streamlit-webrtc==0.79.1 mediapipe==1.2.3
+mkdir -p data/processed/models
+curl -fL 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_full_range/float16/1/blaze_face_full_range.tflite' -o data/processed/models/blaze_face_full_range.tflite
+curl -fL 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' -o data/processed/models/face_landmarker.task
+```
+
+1. Buka **Kamera langsung**, hadap depan hingga posisi acuan terbentuk, lalu tunggu ringkasan pertama sekitar 10 detik.
+2. Menoleh sebentar lalu kembali menghadap depan. Selama wajah masih terdeteksi, periksa perubahan status pada kotak wajah dan keberadaan estimasi engagement di tabel.
+3. Cek resolusi masukan di bawah kamera. Browser meminta 1280 × 720 pada 15 fps sebagai preferensi. Deteksi dan prediksi berjalan di luar alur pratinjau dan mengambil sampel terbaru yang tersedia saat CPU sibuk.
+
+Benchmark CPU berikut mengukur jalur klip DAiSEE dengan Haar. Untuk hasil jalur kamera BlazeFace, lihat [replay kamera](docs/Project_Status.md#pembaruan-engagement-selama-kamera-berjalan). Gunakan nama output baru jika file sudah ada.
 
 ```powershell
 & .\focuslens-venv\Scripts\python.exe -m scripts.benchmark_demo_cpu --output data/processed/evaluation/m2-demo-cpu-benchmark.json
