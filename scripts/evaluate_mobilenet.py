@@ -21,6 +21,8 @@ def evaluate(checkpoint_path, cache, manifest, batch_size):
     checkpoint_bytes = checkpoint_path.read_bytes()
     checkpoint = torch.load(io.BytesIO(checkpoint_bytes), map_location="cpu", weights_only=True)
     config = checkpoint["config"]
+    if config["experiment"] == "M5":
+        raise ValueError("This Test evaluator uses RGB only. M5 requires a matched Test landmark artifact.")
     best = max(checkpoint["history"], key=lambda epoch: epoch["validation"]["macro_f1"])
     if config["max_batches"] or checkpoint["epoch"] != best["epoch"]:
         raise ValueError("Expected a Validation-selected checkpoint from a full training run.")
@@ -34,7 +36,8 @@ def evaluate(checkpoint_path, cache, manifest, batch_size):
         label_statuses = Counter(row["status"] for row in csv.DictReader(source)
                                  if row["split"] == "Test")
     loader = DataLoader(ClipDataset(cache / "Test"), batch_size=batch_size)
-    model = MobileNetClipClassifier(config["trainable_backbone_blocks"])
+    model = MobileNetClipClassifier(config["trainable_backbone_blocks"],
+                                    gru_hidden_size=config.get("gru_hidden_size"))
     model.load_state_dict(checkpoint["model"])
     started = perf_counter()
     metrics = run_epoch(model, loader, torch.device("cpu"), max_batches=0)

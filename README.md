@@ -6,7 +6,7 @@ Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, mot
 
 ## Progres saat ini
 
-**Phase 4 — Evaluation, hasil Test M2 tersedia** · Pembaruan 7 Desember 2026
+**Phase 5 — Application, demo unggah video siap diuji pengguna** · Pembaruan 7 Desember 2026
 
 Audit lokal menemukan 9.067 video. Sebanyak 8.985 video lolos pemeriksaan metadata. Ada 82 video Test tanpa label dan 1 entri Train dengan file video hilang. Tidak ditemukan irisan ID peserta dan klip antar-split maupun file video dengan SHA-256 identik. Uji CPU berhasil mendekode dan memverifikasi cache untuk 24 klip Train/Validation.
 
@@ -79,17 +79,21 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 
 - [x] Verifikasi hasil Validation dan pilih checkpoint berdasarkan macro-F1.
 - [x] Evaluasi checkpoint terpilih di split Test dan audit cakupan preprocessing.
+- [x] Analisis pola kesalahan Test dan faktor yang didukung data. [Laporan analisis M2](docs/Analisis_Kesalahan_M2.md)
+- [x] Uji oversampling M3 dan pemeriksaan regresi per kelas di Validation. M2 tetap terpilih. [Hasil M3](docs/Analisis_Kesalahan_M2.md#hasil-eksperimen-m3)
+- [x] Uji agregasi temporal dengan GRU M4 dan sensitivitas urutan frame. M2 tetap terpilih. [Hasil M4](docs/Analisis_Kesalahan_M2.md#hasil-eksperimen-m4)
+- [x] Uji fitur landmark mata dan kepala pada M5. Macro-F1 naik sedikit, dengan penurunan recall High yang melewati ambang. M2 tetap terpilih. [Hasil M5](docs/Analisis_Kesalahan_M2.md#hasil-eksperimen-m5)
 
 - [ ] Analisis kurva train/validation, overfitting, dan hasil test setelah konfigurasi dikunci.
 - [ ] Bandingkan macro-F1 dan recall per kelas, analisis pola kesalahan, dan buat contoh Grad-CAM.
 - [ ] Uji robustness dan ukur latensi, memori, ukuran model, serta waktu training.
 - [ ] Pilih model deployment berdasarkan trade-off dan ekspor checkpoint.
 
-### Phase 5 — Application · Belum dimulai
+### Phase 5 — Application · Sedang berjalan
 
-- [ ] Integrasikan checkpoint dan preprocessing ke aplikasi Streamlit.
-- [ ] Implementasikan inferensi video unggahan dan webcam, pemeriksaan kualitas input, serta ringkasan sesi.
-- [ ] Uji inferensi pada laptop CPU dan validasi alur aplikasi.
+- [x] Integrasikan checkpoint M2, preprocessing, unggah video, dan pemeriksaan kualitas input ke Streamlit.
+- [x] Uji alur aplikasi dan ukur preprocessing serta inferensi di CPU.
+- [ ] Implementasikan webcam dan ringkasan sesi.
 - [ ] Kumpulkan bukti evaluasi praktis bersama pengguna yang bersedia.
 
 ### Phase 6 — Documentation and Verification · Belum dimulai
@@ -164,6 +168,24 @@ Jalankan dari root proyek dengan checkpoint M2 yang sudah dipilih di Validation.
 ```powershell
 & .\focuslens-venv\Scripts\python.exe -u scripts/build_frame_cache.py --splits Test --workers 8
 & .\focuslens-venv\Scripts\python.exe -m scripts.evaluate_mobilenet --checkpoint data/processed/runs/mobilenet-full-20261206/M2-full/best.pt --cache data/processed/frame_cache/f40f993aef2e6c1d --output data/processed/evaluation/m2-epoch9-test.json
+```
+
+## Menjalankan demo lokal
+
+Gunakan virtual environment yang sudah memiliki PyTorch CPU, TorchVision, OpenCV, dan Streamlit. Demo diuji dengan Streamlit 1.67.0. Aplikasi memuat `best.pt` untuk M2 epoch 9 dari hasil training penuh. Jika checkpoint disimpan di lokasi lain, atur `FOCUSLENS_CHECKPOINT` ke path checkpoint tersebut. GitHub berisi kode dan panduan. Checkpoint perlu tersedia di mesin yang menjalankan demo.
+
+```powershell
+$env:OMP_NUM_THREADS = '4'
+$env:MKL_NUM_THREADS = '4'
+& .\focuslens-venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
+```
+
+Buka alamat yang dicetak Streamlit, biasanya `http://127.0.0.1:8501`. Unggah klip satu orang sekitar 10 detik dan klik **Analisis video**. Aplikasi menampilkan prediksi satu klip, empat skor model, kualitas deteksi wajah, dan waktu CPU. Pengujian lokal mencakup klip AVI, MP4, file rusak, dan video tanpa wajah. [Catatan benchmark dan evaluasi praktis](docs/Project_Status.md#7-desember-2026--demo-video-di-cpu)
+
+Untuk mengulang benchmark, gunakan nama output baru jika file sudah ada.
+
+```powershell
+& .\focuslens-venv\Scripts\python.exe -m scripts.benchmark_demo_cpu --output data/processed/evaluation/m2-demo-cpu-benchmark.json
 ```
 
 Lihat [status proyek dan keputusan audit](docs/Project_Status.md) serta [log penggunaan AI](docs/AI_Usage_Log.md).
