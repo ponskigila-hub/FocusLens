@@ -1,12 +1,12 @@
 # FocusLens
 
-FocusLens adalah proyek akhir Deep Learning COMP6826001 BINUS (2026/2027). Proyek ini menguji apakah model video dapat memperkirakan empat tingkat engagement yang dianotasi dalam DAiSEE. Aplikasi yang direncanakan akan menerima unggahan video atau input webcam dan menampilkan perkiraan engagement serta ringkasan sesi untuk refleksi belajar sukarela.
+FocusLens adalah proyek akhir Deep Learning COMP6826001 BINUS (2026/2027). Proyek ini menguji apakah model video dapat memperkirakan empat tingkat engagement yang dianotasi dalam DAiSEE. Demo menerima video unggahan atau kamera depan dan menampilkan estimasi per track wajah untuk refleksi belajar sukarela.
 
 Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, motivasi, dan pemahaman siswa memerlukan pengukuran tersendiri. Fokus penggunaan aplikasi adalah refleksi pribadi, dengan keputusan akademik di luar cakupan proyek.
 
 ## Progres saat ini
 
-**Phase 5 — Application, demo unggah video siap diuji pengguna** · Pembaruan 7 Desember 2026
+**Phase 5 — Application, demo beberapa peserta dari satu kamera** · Pembaruan 7 Desember 2026
 
 Audit lokal menemukan 9.067 video. Sebanyak 8.985 video lolos pemeriksaan metadata. Ada 82 video Test tanpa label dan 1 entri Train dengan file video hilang. Tidak ditemukan irisan ID peserta dan klip antar-split maupun file video dengan SHA-256 identik. Uji CPU berhasil mendekode dan memverifikasi cache untuk 24 klip Train/Validation.
 
@@ -93,7 +93,8 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 
 - [x] Integrasikan checkpoint M2, preprocessing, unggah video, dan pemeriksaan kualitas input ke Streamlit.
 - [x] Uji alur aplikasi dan ukur preprocessing serta inferensi di CPU.
-- [ ] Implementasikan webcam dan ringkasan sesi.
+- [x] Implementasikan mode video kelas dan kamera langsung dengan beberapa track wajah.
+- [ ] Uji menggunakan webcam fisik di ruangan demo.
 - [ ] Kumpulkan bukti evaluasi praktis bersama pengguna yang bersedia.
 
 ### Phase 6 — Documentation and Verification · Belum dimulai
@@ -180,7 +181,17 @@ $env:MKL_NUM_THREADS = '4'
 & .\focuslens-venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-Buka alamat yang dicetak Streamlit, biasanya `http://127.0.0.1:8501`. Unggah klip satu orang sekitar 10 detik dan klik **Analisis video**. Aplikasi menampilkan prediksi satu klip, empat skor model, kualitas deteksi wajah, dan waktu CPU. Pengujian lokal mencakup klip AVI, MP4, file rusak, dan video tanpa wajah. [Catatan benchmark dan evaluasi praktis](docs/Project_Status.md#7-desember-2026--demo-video-di-cpu)
+Buka alamat yang dicetak Streamlit, biasanya `http://127.0.0.1:8501`. Pilih salah satu mode.
+
+- **Video kelas.** Unggah klip sekitar 10 detik dari satu kamera tetap. Aplikasi menampilkan satu frame dengan kotak wajah dan tabel estimasi per ID track.
+- **Kamera langsung.** Mode ini memakai `streamlit-webrtc` 0.79.1. Jalankan aplikasi pada komputer yang terhubung ke kamera, pilih kamera dari pengaturan komponen, lalu klik **Mulai kamera** dan izinkan akses video. Hasil pertama muncul setelah 16 sampel selama sekitar 10 detik jika stream stabil.
+- **Satu wajah.** Unggah klip sekitar 10 detik untuk melihat empat skor kelas, kualitas deteksi wajah, dan timing CPU.
+
+Untuk demo kelas, letakkan kamera di tengah bagian depan ruangan dan arahkan ke beberapa peserta yang bersedia. Usahakan wajah tidak saling tertutup. Aplikasi menggunakan ID sementara berdasarkan posisi. Track ambigu atau dengan kurang dari 8 frame wajah tidak diberi estimasi. Deteksi Haar membutuhkan kotak wajah minimal 40 × 40 piksel pada frame sumber. Ketepatan klasifikasi dalam satu ruangan masih perlu dievaluasi. [Catatan uji demo kelas](docs/Project_Status.md#7-desember-2026--demo-kamera-kelas)
+
+Buka **Apa arti hasil ini?** di aplikasi untuk melihat padanan empat kelas. Contohnya, **#2 Tinggi** berarti pola visual wajah pada track #2 paling mirip kelas `High` di DAiSEE pada jendela itu, menurut model.
+
+**Keterlihatan wajah 75% (12/16)** berarti detektor menemukan wajah pada 12 dari 16 sampel. Mode langsung memakai jendela lengkap terakhir untuk persentase. Jika wajah hilang dari sampel terbaru, status berubah menjadi **Wajah tidak terlihat saat ini** dan estimasinya disembunyikan. Wajah yang kembali setelah putus pelacakan dapat mendapat ID baru.
 
 Untuk mengulang benchmark, gunakan nama output baru jika file sudah ada.
 
