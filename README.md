@@ -6,15 +6,15 @@ Prediksi menggambarkan pola visual berdasarkan anotasi dataset. Konsentrasi, mot
 
 ## Progres saat ini
 
-**Phase 5 — Application, demo beberapa peserta dari satu kamera** · Pembaruan 7 Desember 2026
+**Phase 5 — Application, persiapan uji webcam fisik di kelas** · Pembaruan 13 Desember 2026
 
 Audit lokal menemukan 9.067 video. Sebanyak 8.985 video lolos pemeriksaan metadata. Ada 82 video Test tanpa label dan 1 entri Train dengan file video hilang. Tidak ditemukan irisan ID peserta dan klip antar-split maupun file video dengan SHA-256 identik. Uji CPU berhasil mendekode dan memverifikasi cache untuk 24 klip Train/Validation.
 
 Semua 9.067 video yang tersedia lolos decoding pada frame awal, tengah, dan akhir. Hasil ini mencakup tiga posisi per video. EDA dan notebook awal sudah tersedia.
 
-M2 epoch 9 dipilih berdasarkan macro-F1 Validation 0,2993. Pada 1.733 klip Test yang lolos preprocessing, M2 meraih macro-F1 0,2394 dan akurasi 46,22%. Recall dua kelas terendah adalah 0/4 dan 2/76. [Rincian hasil Test](docs/Project_Status.md#7-desember-2026--evaluasi-test-m2)
+**M2 seed 42, epoch 9 tetap dipakai untuk demo.** Checkpoint ini mendapat macro-F1 Validation 0,2993. Pada 1.733 klip Test yang lolos preprocessing, M2 meraih macro-F1 0,2394 dan akurasi 46,22%. Recall Very Low adalah 0/4 dan recall Low 2/76. [Rincian hasil Test](docs/Project_Status.md#7-desember-2026--evaluasi-test-m2)
 
-Untuk melanjutkan, mulai dari uji webcam fisik dan perbaikan pelacakan. Eksperimen model selanjutnya memakai Validation sebagai pembanding. [Handoff perbaikan](docs/GPU_Handoff.md#handoff-perbaikan-saat-ini)
+Evaluasi tambahan mencakup kurva Train/Validation, pengelompokan ulang label, uji ambang kelas rendah, uji pencahayaan, blur, dan resolusi pada Validation, serta perbandingan M2–M6 pada tiga seed. Langkah berikutnya adalah mengukur cakupan deteksi wajah, stabilitas ID, dan latensi pratinjau dari webcam fisik di kelas. [Laporan evaluasi](docs/Model_Results.md)
 
 ## Pipeline yang berjalan
 
@@ -24,13 +24,13 @@ Untuk melanjutkan, mulai dari uji webcam fisik dan perbaikan pelacakan. Eksperim
 | Eksplorasi data | Ukur distribusi kelas, jumlah peserta, durasi, FPS, resolusi, dan keberhasilan deteksi wajah. | Tabel serta grafik EDA dan catatan pengecualian. |
 | Preprocessing dan cache DAiSEE | Ambil 16 posisi yang tersebar merata per klip. Deteksi wajah dengan Haar Cascade, beri margin pada crop, dan resize RGB ke 112 × 112. Klip butuh minimal 8 crop wajah layak. Posisi yang hilang diisi dengan crop terdekat yang tersedia. | Cache sekuens `uint8` untuk training, Validation, dan Test serta catatan klip yang ditolak. |
 | Training dan validasi | Normalisasi RGB menurut statistik ImageNet, ekstrak fitur dari setiap frame dengan MobileNetV3-Small, lalu rata-ratakan embedding untuk klasifikasi klip. Bandingkan M0–M2 dengan data dan preprocessing yang sama. | Loss, macro-F1, recall per kelas, konfigurasi, dan checkpoint terbaik berdasarkan macro-F1 Validation. |
-| Evaluasi | Pilih checkpoint di Validation, lalu ukur macro-F1, recall per kelas, confusion matrix, dan cakupan preprocessing pada Test. Eksperimen lanjutan M3–M5 dibandingkan di Validation. | M2 epoch 9 untuk demo, hasil Test, dan analisis kesalahan. |
+| Evaluasi | Pilih checkpoint di Validation, lalu ukur macro-F1, recall per kelas, confusion matrix, dan cakupan preprocessing pada Test. Bandingkan M3–M6 di Validation, termasuk M2–M6 pada tiga seed. | M2 epoch 9 untuk demo, hasil Test, analisis kesalahan, dan hasil uji robustness. |
 | Aplikasi · unggahan | BlazeFace mendeteksi wajah dan tracker memberi ID sementara. M2 menilai tiap track pada 16 posisi yang tersebar merata dalam klip. | Pratinjau wajah, engagement per track, dan status kualitas input. |
 | Aplikasi · kamera langsung | WebRTC mengirim video ke pratinjau. Worker CPU mengambil frame terbaru yang tersedia untuk BlazeFace, pelacakan, dan Face Landmarker untuk orientasi kepala. Setelah 16 sampel terkumpul, setiap sampel baru menggeser jendela M2 sekitar 10 detik. | Arah kepala saat ini dan engagement yang diperbarui dengan target selang sekitar 0,67 detik. |
 
 Kedua jalur aplikasi memakai input RGB 112 × 112, urutan 16 frame, dan minimal 8 crop layak seperti pelatihan. Perbedaan Haar pada cache dan BlazeFace pada demo dapat menghasilkan cakupan dan crop yang berbeda. Angka Test berasal dari jalur cache DAiSEE. Target memakai empat label asli, yaitu `0` Very Low, `1` Low, `2` High, dan `3` Very High.
 
-### Rencana eksperimen
+### Eksperimen utama
 
 **Judul kerja** — *FocusLens: Estimasi Engagement dari Video Menggunakan MobileNetV3-Small*.
 
@@ -41,6 +41,20 @@ Kedua jalur aplikasi memakai input RGB 112 × 112, urutan 16 frame, dan minimal 
 | M2 | Classifier dan dua blok fitur terakhir | Cross-entropy berbobot |
 
 M0–M1 menguji fine-tuning parsial. M1–M2 menguji pembobotan berdasarkan jumlah klip per kelas yang masuk ke training. Ketiga konfigurasi memakai ImageNet V1, agregasi temporal rata-rata, dan validation loss tanpa pembobotan. B0 tetap tersedia sebagai pilot awal dan pembanding opsional bila dilatih dengan protokol yang sama.
+
+### Hasil M6 dan keputusan model demo
+
+M6 memakai arsitektur dan loss berbobot M2 dengan augmentasi khusus Train. Crop, kecerahan, kontras, blur, dan flip diterapkan secara konsisten pada 16 frame dalam setiap klip. M2 dan M6 dibandingkan pada Validation dengan seed 42, 43, dan 44, cache yang sama, 10 epoch, dan batch size 4.
+
+| Metrik Validation | M2 | M6 |
+|---|---:|---:|
+| Macro-F1, rata-rata ± simpangan baku | 0,2949 ± 0,0038 | 0,2966 ± 0,0087 |
+| Akurasi rata-rata | 48,37% | 50,20% |
+| Recall gabungan Very Low + Low | 83/528 (15,7%) | 59/528 (11,2%) |
+| Recall Very Low | 0/19 pada tiap seed | 0/19 pada tiap seed |
+| Selisih rata-rata macro-F1 Train dan Validation di epoch 10 | 0,183 | 0,140 |
+
+**M2 tetap dipakai** karena kenaikan rata-rata macro-F1 M6 sebesar 0,0017 lebih kecil dari variasi antarseed, sementara recall gabungan kelas rendah turun 4,5 poin persentase. M6 memperkecil selisih Train–Validation, tetapi ketiga seed gagal memenuhi kriteria penerimaan. Perbandingan M6 selesai di Validation. Hasil Test yang dilaporkan tetap berasal dari M2 seed 42, epoch 9. [Hasil per seed](docs/Model_Results.md#m6-m2--train-only-augmentation-vs-m2-over-three-seeds)
 
 ## Checklist per fase
 
@@ -78,6 +92,7 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Jalankan pilot dua epoch M1 di GPU dan verifikasi checkpoint.
 - [x] Profilkan M1 pada cache penuh dengan batch size 4.
 - [x] Jalankan eksperimen penuh M0–M2.
+- [x] Jalankan M6 dengan augmentasi khusus Train dan lengkapi pembanding M2 untuk tiga seed.
 
 ### Phase 4 — Evaluation · Sedang berjalan
 
@@ -87,11 +102,13 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Uji oversampling M3 dan pemeriksaan regresi per kelas di Validation. M2 tetap terpilih. [Hasil M3](docs/Analisis_Kesalahan_M2.md#hasil-eksperimen-m3)
 - [x] Uji agregasi temporal dengan GRU M4 dan sensitivitas urutan frame. M2 tetap terpilih. [Hasil M4](docs/Analisis_Kesalahan_M2.md#hasil-eksperimen-m4)
 - [x] Uji fitur landmark mata dan kepala pada M5. Macro-F1 naik sedikit, dengan penurunan recall High yang melewati ambang. M2 tetap terpilih. [Hasil M5](docs/Analisis_Kesalahan_M2.md#hasil-eksperimen-m5)
-
-- [ ] Lengkapi analisis kurva Train/Validation dan overfitting.
-- [ ] Buat contoh Grad-CAM.
-- [ ] Uji robustness dan ukur latensi, memori, ukuran model, serta waktu training.
+- [x] Bandingkan M2 dan M6 pada tiga seed serta periksa macro-F1 dan recall per kelas. M2 tetap terpilih. [Hasil M6](docs/Model_Results.md#m6-m2--train-only-augmentation-vs-m2-over-three-seeds)
+- [x] Buat kurva Train/Validation dan analisis selisih macro-F1. [Kurva training](docs/figures/training_curves.png)
+- [x] Uji pengelompokan ulang label, ambang kelas rendah, serta efek kecerahan, blur, dan resolusi. [Laporan evaluasi](docs/Model_Results.md)
+- [x] Catat waktu training dan ukur latensi inferensi CPU serta ukuran checkpoint M2.
 - [x] Pilih M2 untuk demo dan verifikasi checkpoint dapat dimuat di CPU.
+- [ ] Buat contoh Grad-CAM.
+- [ ] Lengkapi pembandingan latensi, memori, dan ukuran checkpoint model kandidat pada perangkat dan kondisi yang sama.
 
 ### Phase 5 — Application · Sedang berjalan
 
@@ -100,7 +117,7 @@ Centang pekerjaan setelah ada bukti pelaksanaan, misalnya hasil tes, ringkasan a
 - [x] Implementasikan mode video kelas dan kamera langsung dengan beberapa track wajah.
 - [x] Gunakan BlazeFace di semua mode demo, kalibrasi orientasi kepala, dan pindahkan analisis ke worker kamera.
 - [x] Perbarui engagement kamera melalui jendela bergerak dan verifikasi pembaruan lewat replay 1080p serta tes otomatis.
-- [ ] Uji menggunakan webcam fisik di ruangan demo.
+- [ ] Uji webcam fisik di ruangan demo dan ukur wajah yang terlewat, ID yang putus atau tertukar, cakupan estimasi, dan latensi pratinjau.
 - [ ] Kumpulkan bukti evaluasi praktis bersama pengguna yang bersedia.
 
 ### Phase 6 — Documentation and Verification · Panduan awal tersedia
