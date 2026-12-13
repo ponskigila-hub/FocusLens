@@ -8,7 +8,8 @@ from time import perf_counter
 import torch
 import torchvision
 from torch import nn
-from torch.utils.data import DataLoader, WeightedRandomSampler
+from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
+from torchvision.transforms.v2 import functional as TF
 from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
 
 if __package__:
@@ -22,8 +23,40 @@ else:
 WEIGHTS = MobileNet_V3_Small_Weights.IMAGENET1K_V1
 EXPERIMENTS = {
     "M0": (0, False), "M1": (2, False), "M2": (2, True), "M3": (2, False),
-    "M4": (2, True), "M5": (2, True),
+    "M4": (2, True), "M5": (2, True), "M6": (2, True),
 }
+# M6 = M2 + Train-only augmentation, one random draw per clip so all 16 frames change together.
+AUGMENTATION = {"crop_scale": (0.85, 1.0), "brightness": (0.7, 1.3), "contrast": (0.8, 1.2),
+                "blur_probability": 0.3, "blur_sigma": 1.0, "hflip_probability": 0.5}
+
+
+def augment_clip(frames):
+    """frames: uint8 [T, 3, H, W]; returns uint8 with the same shape."""
+    a = AUGMENTATION
+    side = frames.shape[-1]
+    crop = int(side * torch.empty(1).uniform_(*a["crop_scale"]).item())
+    top, left = torch.randint(0, side - crop + 1, (2,)).tolist()
+    clip = TF.resized_crop(frames.float() / 255, top, left, crop, crop, [side, side], antialias=True)
+    clip = TF.adjust_brightness(clip, torch.empty(1).uniform_(*a["brightness"]).item())
+    clip = TF.adjust_contrast(clip, torch.empty(1).uniform_(*a["contrast"]).item())
+    if torch.rand(1).item() < a["blur_probability"]:
+        clip = TF.gaussian_blur(clip, [7, 7], [a["blur_sigma"]] * 2)
+    if torch.rand(1).item() < a["hflip_probability"]:
+        clip = TF.horizontal_flip(clip)
+    return (clip.clamp(0, 1) * 255).round().to(torch.uint8)
+
+
+class AugmentedClips(Dataset):
+    def __init__(self, dataset):
+        self.dataset = dataset
+        self.examples = dataset.examples
+
+    def __len__(self):
+        return len(self.dataset)
+
+    def __getitem__(self, index):
+        frames, label = self.dataset[index]
+        return augment_clip(frames), label
 M4_GRU_HIDDEN_SIZE = 64
 
 
@@ -90,6 +123,8 @@ def train(args):
     if use_landmarks:
         train_data, validation_data, landmark_mean, landmark_std, feature_sha = load_landmark_data(
             args.landmark_features, args.cache, train_data, validation_data)
+    if args.experiment == "M6":
+        train_data = AugmentedClips(train_data)
     sampler = None
     sampler_generator = torch.Generator().manual_seed(args.seed)
     if args.experiment == "M3":
@@ -120,6 +155,8 @@ def train(args):
         "class_weights": class_weights.tolist() if weighted else None,
         "classifier_lr": 0.001, "backbone_lr": 0.0001,
     }
+    if args.experiment == "M6":
+        config["augmentation"] = AUGMENTATION
     if sampler is not None:
         config["sampling"] = "inverse_sqrt_train_frequency"
     if gru_hidden_size is not None:
