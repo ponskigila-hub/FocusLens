@@ -81,3 +81,30 @@ From `scripts/tune_low_threshold.py` → `data/processed/evaluation/m2-low-thres
 | Tuned | 0.07 | 0.2527 | 0.4820 | 114/176 | 114/736 | 0.250 |
 
 The tuned threshold raises low recall but flags 736 of 1,652 clips (45%) as low, with 15% precision, and lowers both macro-F1 scores. The selected value sits near the bottom of the searched range (0.05–0.95), so the low-class probabilities carry little separable signal. **Not adopted, and not applied to Test.** M2's Test result remains a single evaluation.
+
+## M6 (M2 + Train-only augmentation) vs M2 over three seeds
+
+Run on the RTX 3060 on 13 December 2026 following `docs/GPU_Handoff_M6.md` (PyTorch 2.11.0+cu128, TorchVision 0.26.0+cu128, 56.1 min for the five new runs). M2 seed 42 is the original reference run. Recomputed from each `history.json`. Validation only; Test was not run.
+
+| Run | Best epoch | Macro-F1 | Accuracy | Recall VL / L / H / VH | Low (VL+L) recall | Low precision | Train−Val macro-F1 at epoch 10 |
+|---|---:|---:|---:|---|---:|---:|---:|
+| M2 seed 42 | 9 | 0.2993 | 50.06% | 0 · 22 · 557 · 248 | 24/176 | 24/98 | 0.160 |
+| M2 seed 43 | 6 | 0.2925 | 45.82% | 0 · 34 · 410 · 313 | 38/176 | 38/297 | 0.206 |
+| M2 seed 44 | 9 | 0.2930 | 49.21% | 0 · 20 · 519 · 274 | 21/176 | 21/170 | 0.182 |
+| M6 seed 42 | 9 | 0.2974 | 52.42% | 0 · 15 · 607 · 244 | 16/176 | 16/138 | 0.129 |
+| M6 seed 43 | 9 | 0.2875 | 48.85% | 0 · 19 · 530 · 258 | 19/176 | 19/156 | 0.152 |
+| M6 seed 44 | 4 | 0.3049 | 49.33% | 0 · 23 · 450 · 342 | 24/176 | 24/111 | 0.140 |
+
+| Summary (mean ± SD, 3 seeds) | M2 | M6 |
+|---|---:|---:|
+| Validation macro-F1 | 0.2949 ± 0.0038 | 0.2966 ± 0.0087 |
+| Validation accuracy | 48.37% ± 2.24 | 50.20% ± 1.94 |
+| Low recall (pooled) | 83/528 (15.7%) | 59/528 (11.2%) |
+| Low precision (pooled) | 83/565 (14.7%) | 59/405 (14.6%) |
+| Train−Val macro-F1 gap, epoch 10 | 0.183 ± 0.023 | 0.140 ± 0.012 |
+
+- Paired difference M6 − M2 per seed: −0.0019, −0.0050, +0.0119 (mean +0.0017, SD 0.0090). The difference is smaller than the seed-to-seed spread. The acceptance gate (`check_validation_candidate.py`) failed for all three seeds.
+- Augmentation narrowed the Train–Validation gap (train macro-F1 at epoch 10 ≈0.42 vs ≈0.46) without raising Validation macro-F1, and lowered low-engagement recall. Reducing overfitting alone does not fix the weak low-class signal.
+- Very Low recall is 0/19 in all six runs.
+- **Decision: keep M2 seed 42 as the demo checkpoint. M6 is not adopted.**
+- M2's own Validation macro-F1 ranges 0.2925–0.2993 across seeds, and seed 42 is the highest. The single-seed differences reported for M3 (+0.0009) and M5 (+0.0046) fall inside this range, which confirms they cannot be ranked against M2.
