@@ -12,7 +12,7 @@ import streamlit as st
 from scripts.classroom_detectors import BLAZEFACE_ASSET
 from scripts.classroom_inference import WINDOW_SECONDS, predict_classroom_video
 from scripts.demo_inference import (
-    CLASSES, DEFAULT_CHECKPOINT, DISPLAY_CLASSES, FRAMES, MIN_FACES, load_model,
+    BINARY_LABELS, CLASSES, DEFAULT_CHECKPOINT, FRAMES, MIN_FACES, load_model,
 )
 
 
@@ -49,7 +49,7 @@ def classroom_summary(rows, *, live=False):
             }[row.get("head_status")]
         label = row["predicted_class"]
         cells["Engagement realtime" if live else "Engagement visual"] = (
-            DISPLAY_CLASSES[label] if label is not None else "—"
+            BINARY_LABELS[label] if label is not None else "—"
         )
         cells["Keterlihatan wajah"] = face_visibility(row["detected_frames"])
         cells["Frame layak"] = f"{row['usable_frames']}/{FRAMES}"
@@ -79,15 +79,15 @@ def uploaded_demo(group):
         return
     try:
         with st.spinner("Membaca video dan menjalankan model…"):
-            model, epoch = current_model()
+            model, candidate = current_model()
             with TemporaryDirectory(prefix="focuslens-") as temp:
                 video = Path(temp) / f"clip{Path(upload.name).suffix.lower()}"
                 video.write_bytes(upload.getbuffer())
                 result = predict_classroom_video(video, model, "BlazeFace")
     except FileNotFoundError:
-        st.error("Checkpoint M2 belum tersedia. Atur FOCUSLENS_CHECKPOINT ke file best.pt hasil training penuh.")
+        st.error("Checkpoint biner belum tersedia. Ikuti langkah ekspor di README atau atur FOCUSLENS_CHECKPOINT.")
     except (cv2.error, KeyError, OSError, RuntimeError, UnpicklingError, ValueError):
-        st.error("Analisis gagal. Periksa checkpoint M2 atau coba unggah ulang klip dengan format yang didukung.")
+        st.error("Analisis gagal. Periksa checkpoint biner atau coba unggah ulang klip dengan format yang didukung.")
     else:
         st.divider()
         if result is None:
@@ -95,7 +95,7 @@ def uploaded_demo(group):
         elif group:
             st.image(result["preview"], channels="BGR", caption="Satu frame dengan ID track yang terlihat")
             classroom_summary(result["rows"])
-            st.caption(f"Total analisis {result['analysis_ms']:.0f} ms · M2 epoch {epoch}")
+            st.caption(f"Total analisis {result['analysis_ms']:.0f} ms · Model biner {candidate}")
         else:
             track = max(result["rows"], key=lambda row: (row["predicted_class"] is not None, row["usable_frames"]),
                         default=None)
@@ -105,21 +105,21 @@ def uploaded_demo(group):
                            f"dengan minimal {MIN_FACES} frame layak.")
                 return
             selected = track["predicted_class"]
-            st.subheader(f"Engagement visual · {DISPLAY_CLASSES[selected]}")
-            st.write(f"Menurut model, pola visual di klip ini paling mirip kelas **{CLASSES[selected]}** pada data latih.")
-            values = [{"Kelas": label, "Skor": score} for label, score in zip(DISPLAY_CLASSES, track["scores"])]
+            st.subheader(f"Engagement visual · {BINARY_LABELS[selected]}")
+            values = [{"Kelas": label, "Skor": score}
+                      for label, score in zip(BINARY_LABELS, track["scores"], strict=True)]
             chart = alt.Chart(alt.Data(values=values)).mark_bar(color="#218275", cornerRadiusEnd=3).encode(
                 x=alt.X("Skor:Q", title="Skor model", scale=alt.Scale(domain=[0, 1]), axis=alt.Axis(format="%")),
-                y=alt.Y("Kelas:N", title=None, sort=list(DISPLAY_CLASSES)),
+                y=alt.Y("Kelas:N", title=None, sort=list(BINARY_LABELS)),
                 tooltip=["Kelas:N", alt.Tooltip("Skor:Q", format=".1%")],
-            ).properties(height=160)
+            ).properties(height=90)
             st.altair_chart(chart, width="stretch")
-            st.caption("Skor menunjukkan pilihan relatif model. Skor 70% tidak berarti peserta fokus selama 70% waktu.")
+            st.caption("Skor Low dan High berasal dari model biner.")
             quality, preprocessing, inference = st.columns(3)
             quality.metric("Keterlihatan wajah", face_visibility(track["detected_frames"]))
             preprocessing.metric("Preprocessing", f"{result['preprocessing_ms']:.0f} ms")
             inference.metric("Inferensi CPU", f"{result['inference_ms']:.0f} ms")
-            st.caption(f"MobileNetV3-Small M2 · epoch {epoch}")
+            st.caption(f"MobileNetV3-Small · model biner {candidate}")
 
 
 def camera_demo():
@@ -138,7 +138,7 @@ def camera_demo():
     try:
         model, _ = current_model()
     except (FileNotFoundError, KeyError, OSError, RuntimeError, UnpicklingError, ValueError):
-        st.error("Checkpoint M2 belum bisa dibuka. Periksa pengaturan FOCUSLENS_CHECKPOINT.")
+        st.error("Checkpoint biner belum bisa dibuka. Periksa pengaturan FOCUSLENS_CHECKPOINT.")
         return
     preview_panel, summary_panel = st.columns([3, 2])
     with preview_panel:
@@ -181,19 +181,18 @@ st.title("FocusLens")
 st.markdown("### Estimasi engagement dari kamera depan")
 with st.expander("Apa arti hasil ini?"):
     st.write(
-        "Hasil berlaku untuk klip atau jendela video yang ditampilkan. Model membandingkan pola visual "
-        "wajah dengan empat kelas yang dianotasi di DAiSEE."
+        "Model menilai satu klip atau jendela video dan memilih di antara dua kelas engagement visual, Low dan High."
     )
-    st.table([{"Label di aplikasi": label, "Kelas DAiSEE": original}
-              for label, original in zip(DISPLAY_CLASSES, CLASSES)])
+    st.table([{"Label di aplikasi": label, "Kelas DAiSEE": " / ".join(CLASSES[2 * index:2 * index + 2])}
+              for index, label in enumerate(BINARY_LABELS)])
     st.write(
-        "Contoh: #2 Tinggi berarti wajah dengan ID sementara #2 paling cocok dengan kelas High "
-        "menurut model pada jendela itu. Gunakan hasil sebagai bahan refleksi. "
+        "Label High pada #2 berarti model memberi skor High lebih tinggi untuk wajah dengan ID sementara #2. "
+        "Gunakan hasil sebagai bahan refleksi. "
         "Engagement sebenarnya tetap perlu dikonfirmasi, misalnya dengan bertanya langsung kepada peserta."
     )
     st.caption(
         "Keterlihatan 75% berarti wajah terdeteksi di 12 dari 16 sampel. Ini mengukur cakupan kamera. "
-        "Model sering keliru pada dua kelas rendah. Tanda — berarti estimasi tidak tersedia."
+        "Model sering melewatkan klip dalam kelompok Low. Tanda — berarti estimasi tidak tersedia."
     )
 mode = st.radio("Sumber video", ("Video kelas", "Kamera langsung", "Satu wajah"), horizontal=True)
 if mode == "Kamera langsung":

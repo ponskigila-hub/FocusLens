@@ -90,10 +90,13 @@ class MobileNetClipClassifier(nn.Module):
             block.eval()
         return self
 
-    def forward(self, clips, landmarks=None):
+    def frame_embeddings(self, clips):
         batch, frames = clips.shape[:2]
         frames_rgb = (clips.flatten(0, 1) - self.mean) / self.std
-        embeddings = self.pool(self.features(frames_rgb)).reshape(batch, frames, -1)
+        return self.pool(self.features(frames_rgb)).reshape(batch, frames, -1)
+
+    def forward(self, clips, landmarks=None):
+        embeddings = self.frame_embeddings(clips)
         if self.gru is not None:
             _, hidden = self.gru(embeddings)
             return self.classifier(hidden[-1])

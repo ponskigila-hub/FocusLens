@@ -10,7 +10,7 @@ import numpy as np
 
 from .classroom_detectors import create_detector
 from .classroom_head_pose import HeadMotion
-from .demo_inference import DISPLAY_CLASSES, predict_sequences
+from .demo_inference import BINARY_LABELS, predict_sequences
 from .smoke_preprocess import FRAMES, MIN_FACES, SIZE
 
 
@@ -161,7 +161,7 @@ def pixel_box(frame, box):
 
 
 def annotate(frame, visible, results, orientations=None):
-    labels = {row["id"]: DISPLAY_CLASSES[row["predicted_class"]] for row in results
+    labels = {row["id"]: BINARY_LABELS[row["predicted_class"]] for row in results
               if row["predicted_class"] is not None}
     output = frame.copy()
     for number, box in visible:

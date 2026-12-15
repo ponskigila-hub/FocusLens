@@ -1,5 +1,7 @@
 # Handoff FocusLens
 
+The current model is a two-output Low/High classifier. Follow the [current README](../README.md) for setup, training, and evaluation. This handoff records the source encoder and earlier GPU experiments.
+
 ## Handoff perbaikan saat ini
 
 M2 epoch 9 adalah model demo. Macro-F1 Validation 0,2993 dan recall Very Low 0/19. M3 (oversampling), M4 (GRU), dan M5 (fitur mata/kepala) sudah diuji dan tidak memenuhi kriteria penerimaan Validation. [Analisis eksperimen](Analisis_Kesalahan_M2.md)

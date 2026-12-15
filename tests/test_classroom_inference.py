@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 
-from scripts.classroom_inference import ClassroomTracker, LiveClassroom, WINDOW_SECONDS
+from scripts.classroom_inference import ClassroomTracker, LiveClassroom, WINDOW_SECONDS, annotate
 from scripts.classroom_head_pose import HeadMotion
 from scripts.smoke_preprocess import FRAMES
 
@@ -18,7 +18,23 @@ class ColorClassifier(torch.nn.Module):
     def forward(self, sequences):
         red = sequences[:, :, 0].mean((1, 2, 3))
         blue = sequences[:, :, 2].mean((1, 2, 3))
-        return torch.stack((red, blue, torch.zeros_like(red), torch.zeros_like(red)), dim=1)
+        return torch.stack((red, blue), dim=1)
+
+
+def test_upload_and_live_overlays_show_only_binary_engagement_labels(monkeypatch):
+    captions = []
+    monkeypatch.setattr("scripts.classroom_inference.cv2.putText",
+                        lambda _frame, caption, *_args: captions.append(caption))
+    frame = np.zeros((80, 160, 3), dtype=np.uint8)
+    visible = [(index, (.1, .2, .25, .5)) for index in range(3)]
+    rows = [{"id": index, "predicted_class": label} for index, label in enumerate((0, 1, None))]
+    annotate(frame, visible, rows)
+    assert captions == ["#0 Low", "#1 High", "#2"]
+    captions.clear()
+    annotate(frame, visible, rows, dict.fromkeys(range(3), "front"))
+    assert [caption for caption in captions if caption.startswith("Engagement")] == [
+        "Engagement: Low", "Engagement: High",
+    ]
 
 
 def test_live_camera_separates_faces_and_keeps_ids_as_the_window_slides():

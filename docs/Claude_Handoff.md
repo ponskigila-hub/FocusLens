@@ -1,5 +1,7 @@
 # FocusLens project handoff
 
+The active project now trains and serves a binary Low/High head. See the [current README](../README.md) and [Binary Evaluation](Binary_Evaluation.md). The snapshot below records the earlier pipeline.
+
 Snapshot as of **13 December 2026**.
 
 ## Workspace and status

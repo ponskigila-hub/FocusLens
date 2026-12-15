@@ -1,5 +1,7 @@
 # Status FocusLens
 
+Untuk alur aktif dan hasil Test klasifikasi Low/High, lihat [README](../README.md) dan [Evaluasi Biner](Binary_Evaluation.md). Catatan berikut merekam pengembangan dan pengujian sebelumnya.
+
 ## 1 Desember 2026
 
 Tahap aktif adalah Phase 3 — Deep Learning. Phase 2 telah menghasilkan pipeline yang teruji pada subset. Cache dataset penuh masih tertunda. Lingkungan CPU lokal memakai Python 3.11.9 dan PyTorch 2.15.0+cpu. Training penuh direncanakan di perangkat GPU anggota tim.
