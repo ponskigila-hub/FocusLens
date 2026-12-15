@@ -16,14 +16,14 @@ from .smoke_preprocess import sample_rows
 def benchmark(root, manifest, checkpoint, per_class):
     rows = [row for row in sample_rows(manifest, per_class) if row["split"] == "Validation"]
     started = perf_counter()
-    model, epoch = load_model(checkpoint)
+    model, candidate = load_model(checkpoint)
     load_ms = 1000 * (perf_counter() - started)
     samples = []
     # Warm up once on the same path before measuring the sample.
     predict_video(root / rows[0]["video_path"], model)
     for row in rows:
         result = predict_video(root / row["video_path"], model)
-        samples.append({"clip_id": row["clip_id"], "engagement": int(row["engagement"]), **result})
+        samples.append({"clip_id": row["clip_id"], "engagement": int(int(row["engagement"]) >= 2), **result})
     successes = [sample for sample in samples if sample["status"] == "cached"]
     if not successes:
         raise RuntimeError("None of the benchmark clips produced a prediction.")
@@ -36,7 +36,7 @@ def benchmark(root, manifest, checkpoint, per_class):
     }
     return {"split": "Validation", "device": "CPU", "processor": platform.processor(),
             "torch": str(torch.__version__), "torch_threads": torch.get_num_threads(),
-            "epoch": epoch, "checkpoint_load_ms": round(load_ms, 2),
+            "candidate": candidate, "checkpoint_load_ms": round(load_ms, 2),
             "checkpoint_size_bytes": checkpoint.stat().st_size,
             "sampled_clips": len(samples), "predictions_produced": len(successes),
             "timing_ms": timing, "samples": samples}
