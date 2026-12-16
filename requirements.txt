@@ -1,0 +1,13 @@
+# torch dan torchvision diinstal terpisah: CPU atau CUDA, lihat README / docs/GPU_Guide.md
+# torch==2.15.0
+# torchvision==0.29.2
+numpy==2.4.6
+opencv-python==5.1.0.95
+mediapipe==1.4.0
+pandas==3.1.2
+matplotlib==3.11.2
+scikit-learn==1.9.1
+streamlit==1.68.0
+streamlit-webrtc==0.79.1
+pytest==9.2.0
+jupyter==1.1.1
