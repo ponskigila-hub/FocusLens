@@ -156,24 +156,27 @@ Setiap **💾 Commit** menandai saat yang aman untuk commit: tes lulus dan hasil
 **Fase 1: Scaffold & manifest**
 - [x] `labels.py` (pemetaan A) dan `manifest.py`
 - [x] `pyproject.toml`, `.gitignore`
-- [ ] venv dan `requirements.txt` dengan versi yang di-pin
-- [ ] Tes `tests/test_manifest.py` lulus
-- [ ] Manifest DAiSEE asli dibangun dan angkanya cocok dengan tabel di atas
-- [ ] README awal (setup + cara menjalankan)
+- [x] venv dan `requirements.txt` dengan versi yang di-pin
+- [x] Tes lulus
+- [x] Manifest DAiSEE asli dibangun dan angkanya cocok dengan tabel di atas
+- [x] README awal (setup + cara menjalankan)
+- [x] `models.py`, `dataset.py`, `train.py`, `preprocess.py` beserta tesnya
+- [x] Panduan GPU (`docs/GPU_Guide.md`)
 - 💾 **Commit 2:** `Add scaffold, label mapping and manifest`
 
 **Fase 2: Preprocessing & EDA**
-- [ ] `preprocess.py`: 16 frame, BlazeFace, crop 112×112, cache `.npz`
-- [ ] Pilot cache pada beberapa klip dan cek visual hasil crop
-- [ ] Cache penuh untuk semua split (bisa dijalankan sejak sore, beberapa jam di CPU)
-- [ ] `notebooks/01_eda.ipynb` dan figur di `reports/figures/`
+- [x] `preprocess.py`: 16 frame, BlazeFace, crop 112×112, cache `.npz`
+- [x] Pilot cache pada beberapa klip dan cek visual hasil crop (36/36 klip ok, sekitar 1 klip/detik dengan 10 worker)
+- [x] Cache penuh untuk semua split (8.985/8.985 ok, 15 menit)
+- [x] `notebooks/01_eda.ipynb` dan figur di `reports/figures/`
 - 💾 **Commit 3:** `Add preprocessing and EDA`
 
 **Fase 3: Model & training**
-- [ ] `dataset.py` (normalisasi + augmentasi) dan `models.py` (B0, E1, E2)
-- [ ] `train.py` yang menyimpan `history.json` dan checkpoint terbaik
-- [ ] Uji kecil di CPU: loss turun pada subset kecil
+- [x] `dataset.py` (normalisasi + augmentasi) dan `models.py` (B0, E1, E2)
+- [x] `train.py` yang menyimpan `history.json` dan checkpoint terbaik
+- [x] Uji kecil di CPU: loss turun pada subset kecil (B0 dan E3, lihat `docs/Run_Log.md`)
 - 💾 **Commit 4:** `Add models and training loop`
+- [ ] Kirim paket GPU ke teman (lihat `docs/GPU_Guide.md`)
 - [ ] Training penuh B0, E1, E2, E3 di RTX 3060
 - [ ] Salin `history.json` dan `config.json` tiap run ke `reports/results/`
 - 💾 **Commit 5:** `Add training results for B0-E3`

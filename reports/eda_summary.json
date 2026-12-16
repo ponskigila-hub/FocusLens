@@ -1,0 +1,147 @@
+{
+  "classes_per_split": {
+    "Train": {
+      "Fokus": 4178,
+      "Bosan": 1055,
+      "Terdistraksi": 248
+    },
+    "Validation": {
+      "Fokus": 1020,
+      "Bosan": 517,
+      "Terdistraksi": 183
+    },
+    "Test": {
+      "Fokus": 1370,
+      "Bosan": 326,
+      "Terdistraksi": 88
+    }
+  },
+  "imbalance_train_fokus_per_terdistraksi": 16.8,
+  "train_affect_levels": {
+    "Boredom": {
+      "0": 2488,
+      "1": 1763,
+      "2": 1074,
+      "3": 156
+    },
+    "Engagement": {
+      "0": 34,
+      "1": 214,
+      "2": 2649,
+      "3": 2584
+    },
+    "Confusion": {
+      "0": 3691,
+      "1": 1287,
+      "2": 436,
+      "3": 67
+    },
+    "Frustration": {
+      "0": 4285,
+      "1": 959,
+      "2": 194,
+      "3": 43
+    }
+  },
+  "subjects": {
+    "Fokus": {
+      "subjects_with_class": 69,
+      "top5_share": 0.134
+    },
+    "Bosan": {
+      "subjects_with_class": 64,
+      "top5_share": 0.255
+    },
+    "Terdistraksi": {
+      "subjects_with_class": 57,
+      "top5_share": 0.306
+    }
+  },
+  "gender": {
+    "Female": {
+      "Fokus": 2265,
+      "Bosan": 326,
+      "Terdistraksi": 167
+    },
+    "Male": {
+      "Fokus": 4303,
+      "Bosan": 1572,
+      "Terdistraksi": 352
+    }
+  },
+  "preprocess_status": {
+    "ok": 8985
+  },
+  "detected_frames": {
+    "count": 8985.0,
+    "mean": 15.99,
+    "std": 0.12,
+    "min": 9.0,
+    "25%": 16.0,
+    "50%": 16.0,
+    "75%": 16.0,
+    "max": 16.0
+  },
+  "quality_by_class": {
+    "brightness": {
+      "Bosan": {
+        "mean": 81.727,
+        "25%": 65.47,
+        "50%": 77.598,
+        "75%": 97.132
+      },
+      "Fokus": {
+        "mean": 83.42,
+        "25%": 67.075,
+        "50%": 80.146,
+        "75%": 98.314
+      },
+      "Terdistraksi": {
+        "mean": 77.071,
+        "25%": 63.99,
+        "50%": 74.843,
+        "75%": 85.702
+      }
+    },
+    "face_ratio": {
+      "Bosan": {
+        "mean": 0.226,
+        "25%": 0.181,
+        "50%": 0.211,
+        "75%": 0.249
+      },
+      "Fokus": {
+        "mean": 0.23,
+        "25%": 0.186,
+        "50%": 0.223,
+        "75%": 0.256
+      },
+      "Terdistraksi": {
+        "mean": 0.232,
+        "25%": 0.179,
+        "50%": 0.214,
+        "75%": 0.269
+      }
+    },
+    "yaw_abs": {
+      "Bosan": {
+        "mean": 0.067,
+        "25%": 0.031,
+        "50%": 0.052,
+        "75%": 0.087
+      },
+      "Fokus": {
+        "mean": 0.06,
+        "25%": 0.025,
+        "50%": 0.047,
+        "75%": 0.08
+      },
+      "Terdistraksi": {
+        "mean": 0.085,
+        "25%": 0.036,
+        "50%": 0.063,
+        "75%": 0.104
+      }
+    }
+  }
+}
