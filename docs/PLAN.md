@@ -182,14 +182,15 @@ Setiap **💾 Commit** menandai saat yang aman untuk commit: tes lulus dan hasil
 - 💾 **Commit 5:** `Add training results for B0-E3`
 
 **Fase 4: Evaluasi & analisis**
-- [ ] `evaluate.py`: metrik, confusion matrix, kurva per epoch
-- [ ] `benchmark.py`: params, ukuran, waktu inferensi, FPS
-- [ ] Error analysis + robustness
+- [x] `evaluate.py`: metrik, confusion matrix, kurva per epoch (diuji pada checkpoint smoke)
+- [x] `benchmark.py`: params, ukuran, waktu inferensi, FPS (diuji pada checkpoint smoke)
+- [x] Kode error analysis + robustness
+- [ ] Jalankan evaluate + benchmark pada model hasil GPU
 - [ ] Pilih model final untuk aplikasi
 - 💾 **Commit 6:** `Add evaluation, benchmark and error analysis`
 
 **Fase 5: Aplikasi & demo**
-- [ ] `inference.py` dan `app/streamlit_app.py` (webcam + upload video)
+- [x] `inference.py` dan `app/streamlit_app.py` (webcam + upload video; upload sudah diuji)
 - [ ] Tes webcam di laptop dan catat FPS
 - 💾 **Commit 7:** `Add Streamlit app`
 - [ ] Rekam video demo 1 menit

@@ -106,3 +106,54 @@ Figur ada di `reports/figures/01–06`, ringkasan angka di `reports/eda_summary.
 ## 2026-12-16 · Paket untuk GPU
 
 Dibuat dengan `tar.exe` Windows, mode store karena `.npz` sudah terkompresi. Hasilnya `data/focuslens_gpu_package.zip`, 3,3 GB, berisi 7.201 file `.npz` (Train 5.481 + Validation 1.720) ditambah `manifest.csv` dan `manifest.json`.
+
+## 2026-12-17 · Smoke checkpoint E3 untuk menguji evaluate, benchmark, dan aplikasi (CPU)
+
+```powershell
+.\focuslens-venv\Scripts\python.exe -m focuslens.train --exp E3 --limit 200 --epochs 2 --batch 8 --workers 4 --out runs/smoke-E3
+```
+
+| Epoch | Train loss | Train F1 | Val loss | Val F1 | Val acc |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0,9649 | 0,4430 | 1,2856 | 0,3380 | 0,6000 |
+| 2 | 0,9412 | 0,4552 | 1,7127 | 0,2526 | 0,6100 |
+
+- 200 klip Train dan 200 klip Validation pertama di manifest (tidak berstrata), total 5,3 menit.
+- **Bukan model final.** Checkpoint ini hanya untuk menguji kode.
+
+## 2026-12-17 · Uji evaluate pada smoke checkpoint (Validation penuh)
+
+```powershell
+.\focuslens-venv\Scripts\python.exe -m focuslens.evaluate --run runs/smoke-E3 --split Validation --robustness --out runs/smoke-E3/eval
+```
+
+- 1.720 klip, 8,5 menit di CPU termasuk 5 uji robustness. Semua output terbentuk: `metrics.json`, `confusion_matrix.png`, `curves.png`, `errors.png`, `predictions.csv`.
+- Hasil smoke: macro-F1 0,350, accuracy 0,580. Baseline "selalu Fokus" mendapat macro-F1 0,248.
+- **Terdistraksi tidak pernah diprediksi**, wajar untuk model yang hanya melihat 200 klip yang didominasi Fokus.
+- Robustness (macro-F1): gelap 0,337, terang 0,360, blur 0,361, resolusi rendah 0,356, miring 0,362.
+- Angka ini hanya bukti bahwa pipeline evaluasi berjalan, bukan hasil eksperimen.
+
+## 2026-12-17 · Uji benchmark pada smoke checkpoint
+
+```powershell
+.\focuslens-venv\Scripts\python.exe -m focuslens.benchmark --runs runs/smoke-E3 --results runs/smoke-E3/bench
+```
+
+| Ukuran | Nilai |
+|---|---|
+| BlazeFace | 3,5 ms/frame (sekitar 285 FPS tanpa model) |
+| E3 (MobileNetV3-Small + GRU) | 19,8 ms per klip 16 frame, 1,2 juta parameter, 4,7 MB |
+| FPS kasus terburuk (model jalan tiap frame) | 42,9 |
+
+Diukur pada Ryzen 5 5600H, 6 thread PyTorch. Run pertama sempat mengukur 31,6 ms/klip saat CPU masih dipakai proses lain, jadi angka benchmark final sebaiknya diambil saat laptop tidak menjalankan proses berat.
+
+## 2026-12-17 · Uji aplikasi Streamlit
+
+```powershell
+.\focuslens-venv\Scripts\python.exe -m streamlit run app/streamlit_app.py
+```
+
+- Dibuka di browser dengan checkpoint smoke E3.
+- **Mode Webcam:** halaman dan tombol START tampil. Kamera belum diuji karena butuh izin dan kamera fisik.
+- **Mode Upload video:** klip Test `5000441024.avi` (label Terdistraksi) diproses menjadi 1 jendela 10 detik. Aplikasi menampilkan persentase jendela per kelas, grafik probabilitas, dan tabel. Model smoke memprediksi Fokus (sekitar 66%), sesuai keterbatasannya.
+- Perbaikan selama uji: label metrik terpotong, dan grafik garis kosong untuk video satu jendela (diganti grafik batang).
