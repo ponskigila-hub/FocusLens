@@ -1,0 +1,142 @@
+"""FocusLens: estimasi Fokus / Bosan / Terdistraksi dari webcam atau video.
+
+streamlit run app/streamlit_app.py
+"""
+import os
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import av
+import cv2
+import numpy as np
+import pandas as pd
+import streamlit as st
+from streamlit_webrtc import webrtc_streamer
+
+from focuslens.inference import CROP_INTERVAL, FRAMES, FaceTracker, load_model, predict
+from focuslens.labels import CLASSES
+from focuslens.preprocess import DETECTOR, FaceCropper, crop
+
+UPDATE_EVERY = 2.0  # detik antar-prediksi per wajah setelah buffer penuh
+BGR = {"Fokus": (143, 157, 42), "Bosan": (106, 196, 233), "Terdistraksi": (81, 111, 231)}
+
+st.set_page_config(page_title="FocusLens", layout="wide")
+st.title("FocusLens")
+st.caption("Estimasi pola visual **Fokus / Bosan / Terdistraksi** per wajah, dari model yang dilatih pada DAiSEE. "
+           "Ini estimasi dari klip ±10 detik, bukan penilaian konsentrasi atau kemampuan mahasiswa.")
+
+checkpoints = sorted({*Path("models").glob("*.pt"), *Path("runs").glob("*/best.pt")}, key=str)
+default = os.environ.get("FOCUSLENS_CHECKPOINT")
+if default and Path(default) not in checkpoints:
+    checkpoints.insert(0, Path(default))
+if not checkpoints:
+    st.error("Belum ada checkpoint. Letakkan model di `models/` atau set `FOCUSLENS_CHECKPOINT`.")
+    st.stop()
+if not DETECTOR.exists():
+    st.error(f"Detektor wajah tidak ditemukan: `{DETECTOR}`. Lihat README bagian Preprocessing.")
+    st.stop()
+
+ckpt = st.sidebar.selectbox("Checkpoint", checkpoints, format_func=str,
+                            index=checkpoints.index(Path(default)) if default else 0)
+mode = st.sidebar.radio("Input", ["Webcam", "Upload video"])
+
+
+@st.cache_resource
+def get_model(path: str):
+    return load_model(Path(path))
+
+
+@st.cache_resource
+def get_cropper():
+    return FaceCropper(DETECTOR)
+
+
+model, cfg = get_model(str(ckpt))
+st.sidebar.markdown(f"**Model:** {cfg['exp']} · {cfg['backbone']} · {cfg['temporal']}")
+
+
+def label_text(probs) -> tuple[str, str]:
+    i = int(np.argmax(probs))
+    return CLASSES[i], f"{CLASSES[i]} {probs[i]:.0%}"
+
+
+if mode == "Webcam":
+    st.markdown(f"Hadap kamera. Estimasi pertama muncul setelah {FRAMES} crop terkumpul "
+                f"(±{FRAMES * CROP_INTERVAL:.0f} detik), lalu diperbarui tiap {UPDATE_EVERY:.0f} detik.")
+    if "tracker" not in st.session_state:
+        st.session_state.tracker = FaceTracker()
+    tracker, cropper, lock = st.session_state.tracker, get_cropper(), threading.Lock()
+
+    def callback(frame: av.VideoFrame) -> av.VideoFrame:
+        img = frame.to_ndarray(format="bgr24")
+        rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+        t = time.monotonic()
+        with lock:
+            faces = cropper.detect(rgb)
+            tracks = tracker.update(faces, [crop(rgb, f["box"], 112) for f in faces], t)
+            for tr in tracks:
+                if len(tr["crops"]) == FRAMES and t - tr.get("pred_t", -np.inf) >= UPDATE_EVERY:
+                    tr["probs"], tr["pred_t"] = predict(model, np.stack(tr["crops"])[None])[0], t
+                x, y, w, h = tr["box"]
+                if tr["probs"] is None:
+                    name, text = None, f"#{tr['id']} mengumpulkan {len(tr['crops'])}/{FRAMES}"
+                else:
+                    name, text = label_text(tr["probs"])
+                    text = f"#{tr['id']} {text}"
+                color = BGR.get(name, (200, 200, 200))
+                cv2.rectangle(img, (x, y), (x + w, y + h), color, 2)
+                cv2.putText(img, text, (x, max(20, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+        return av.VideoFrame.from_ndarray(img, format="bgr24")
+
+    webrtc_streamer(key="focuslens", video_frame_callback=callback,
+                    media_stream_constraints={"video": True, "audio": False}, async_processing=True)
+
+else:
+    st.markdown(f"Video dianalisis per jendela {FRAMES * CROP_INTERVAL:.0f} detik (geser 5 detik) "
+                "untuk **wajah terbesar** di setiap frame.")
+    upload = st.file_uploader("Video", type=["mp4", "avi", "mov", "mkv"])
+    if upload:
+        with tempfile.NamedTemporaryFile(suffix=Path(upload.name).suffix, delete=False) as f:
+            f.write(upload.read())
+        cap = cv2.VideoCapture(f.name)
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30
+        cropper, samples, next_t, i = get_cropper(), [], 0.0, 0
+        with st.spinner("Mendeteksi wajah…"):
+            while cap.grab():
+                t = i / fps
+                if t >= next_t:
+                    rgb = cv2.cvtColor(cap.retrieve()[1], cv2.COLOR_BGR2RGB)
+                    faces = cropper.detect(rgb)
+                    big = max(faces, key=lambda f: f["box"][2] * f["box"][3], default=None)
+                    samples.append((t, crop(rgb, big["box"], 112) if big else None))
+                    next_t += CROP_INTERVAL
+                i += 1
+        cap.release()
+        os.unlink(f.name)
+
+        step, windows = FRAMES // 2, []
+        for s in range(0, max(len(samples) - FRAMES + 1, 0), step):
+            win = samples[s:s + FRAMES]
+            seen = [j for j, (_, c) in enumerate(win) if c is not None]
+            if len(seen) >= FRAMES // 2:  # sama dengan syarat preprocessing: minimal 8 dari 16 wajah
+                clip = np.stack([win[min(seen, key=lambda k: abs(k - j))][1] for j in range(FRAMES)])
+                windows.append((win[0][0], win[-1][0], clip))
+        if not windows:
+            st.warning(f"Tidak ada jendela {FRAMES * CROP_INTERVAL:.0f} detik dengan wajah yang cukup terdeteksi.")
+        else:
+            probs = predict(model, np.stack([w[2] for w in windows]))
+            df = pd.DataFrame(probs, columns=CLASSES)
+            df.insert(0, "mulai (s)", [round(w[0], 1) for w in windows])
+            df.insert(1, "selesai (s)", [round(w[1], 1) for w in windows])
+            df.insert(2, "estimasi", [CLASSES[k] for k in probs.argmax(1)])
+            counts = df["estimasi"].value_counts()
+            cols = st.columns(len(CLASSES))
+            for c, name in zip(cols, CLASSES):
+                c.metric(f"{name} (% jendela)", f"{counts.get(name, 0) / len(df):.0%}")
+            if len(df) > 1:
+                st.line_chart(df.set_index("mulai (s)")[list(CLASSES)])
+            else:  # satu jendela: garis tidak terlihat, tampilkan probabilitas sebagai batang
+                st.bar_chart(df[list(CLASSES)].T.rename(columns={0: "probabilitas"}))
+            st.dataframe(df.style.format({c: "{:.0%}" for c in CLASSES}), use_container_width=True)
