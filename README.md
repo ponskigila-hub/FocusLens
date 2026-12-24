@@ -128,7 +128,7 @@ E6 cukup dilatih di CPU:
 ```
 
 Buka `http://localhost:8501`.
-- **Webcam:** setiap wajah diberi ID sementara. Status muncul setelah 16 crop terkumpul (±10 detik), lalu diperbarui tiap 2 detik. Ringkasan sesi per wajah tampil di bawah video dan bisa diunduh sebagai CSV.
+- **Webcam:** setiap wajah diberi ID sementara. Dengan E6, estimasi muncul setelah ±3 detik lalu terus diperbarui; model lain butuh ±10 detik. Menoleh, mata tertutup, dan wajah tidak terlihat langsung ditandai dengan aturan sederhana, bukan oleh model. Jendela 3 detik menurunkan macro-F1 Test E6 dari 0,452 ke 0,418. Ringkasan sesi per wajah tampil di bawah video dan bisa diunduh sebagai CSV.
 - **Upload video:** wajah terbesar dianalisis per jendela 10 detik dengan geser 5 detik.
 
 Checkpoint tidak ada di repo. Latih E6 dengan perintah di atas, atau letakkan `focuslens-e6.pt` dari tim di `models/`. Aplikasi memakai checkpoint di `models/*.pt` atau `runs/*/best.pt`. Bisa juga set `FOCUSLENS_CHECKPOINT` ke path checkpoint tertentu.

@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 
-from focuslens.inference import CROP_INTERVAL, FRAMES, FaceTracker, load_model, predict
+from focuslens.inference import BLINK, CROP_INTERVAL, FRAMES, FaceTracker, live_signal, load_model, predict
 from focuslens.models import FocusNet
 
 
@@ -42,3 +42,16 @@ def test_tracker_collects_behavior_at_its_own_rate():
     for i in range(31):  # 1 detik pada 30 FPS
         (a,) = tr.update([face(0, 0)], [crop], t=i / 30, describe=lambda box: np.zeros(3))
     assert len(a["crops"]) == 2 and 5 <= len(a["behavior"]) <= 6
+
+
+def test_live_signal():
+    def steps(*blinks):
+        out = [np.zeros(58) for _ in blinks]
+        for s, b in zip(out, blinks):
+            s[BLINK] = b
+        return out
+
+    assert live_signal({"yaw": -0.5, "behavior": []}) == "Menoleh"
+    assert live_signal({"yaw": 0.1, "behavior": steps(0.9, 0.9, 0.9)}) == "Mata tertutup"
+    assert live_signal({"yaw": 0.1, "behavior": steps(0.1, 0.9, 0.9)}) is None  # kedipan singkat
+    assert live_signal({"yaw": 0.1, "behavior": steps(np.nan, np.nan, np.nan)}) is None
