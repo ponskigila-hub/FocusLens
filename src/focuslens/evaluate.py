@@ -7,7 +7,6 @@ import argparse
 import json
 from pathlib import Path
 
-import cv2
 import matplotlib
 
 matplotlib.use("Agg")
@@ -19,26 +18,18 @@ from sklearn.metrics import ConfusionMatrixDisplay, accuracy_score, classificati
 from focuslens.dataset import cache_path
 from focuslens.eda import load, save
 from focuslens.inference import load_model, predict
+from focuslens.fusion import behavior
 from focuslens.labels import CLASSES
+from focuslens.landmarks import PERTURB, perturbed_path
 
-PERTURB = {
-    "gelap (x0,5)": lambda f: (f * 0.5).astype(np.uint8),
-    "terang (x1,5)": lambda f: np.clip(f * 1.5, 0, 255).astype(np.uint8),
-    "blur (7x7)": lambda f: np.stack([cv2.GaussianBlur(x, (7, 7), 0) for x in f]),
-    "resolusi rendah (32px)": lambda f: np.stack([cv2.resize(cv2.resize(x, (32, 32)), (112, 112)) for x in f]),
-    "miring 15 derajat": lambda f: np.stack([cv2.warpAffine(x, cv2.getRotationMatrix2D((56, 56), 15, 1), (112, 112),
-                                                     borderMode=cv2.BORDER_REFLECT) for x in f]),
-}
-
-
-def run_predictions(model, df, cache, transform=None, batch=32) -> np.ndarray:
+def run_predictions(model, df, cache, transform=None, batch=32, behavior=None) -> np.ndarray:
     probs = []
     for i in range(0, len(df), batch):
         clips = []
         for r in df.iloc[i:i + batch].itertuples():
             with np.load(cache_path(cache, r.split, r.clip_id)) as z:
                 clips.append(transform(z["frames"]) if transform else z["frames"])
-        probs.append(predict(model, np.stack(clips)))
+        probs.append(predict(model, np.stack(clips), None if behavior is None else behavior[i:i + batch]))
     return np.concatenate(probs)
 
 
@@ -109,7 +100,8 @@ def main() -> None:
     model, cfg = load_model(args.run / "best.pt")
     df = load(args.manifest, args.cache / "report.csv", args.root)
     df = df[(df["split"] == args.split) & (df["status"] == "ok")].reset_index(drop=True)
-    probs = run_predictions(model, df, args.cache)
+    beh = behavior(args.split, df["clip_id"]) if cfg.get("behavior") else None
+    probs = run_predictions(model, df, args.cache, behavior=beh)
     y = df["label_idx"].to_numpy()
     pred = probs.argmax(1)
     df["pred"] = [CLASSES[i] for i in pred]
@@ -133,7 +125,8 @@ def main() -> None:
     if args.robustness:
         result["robustness"] = {"asli": result["macro_f1"]}
         for name, fn in PERTURB.items():
-            p = run_predictions(model, df, args.cache, fn).argmax(1)
+            b = None if beh is None else behavior(args.split, df["clip_id"], perturbed_path(args.split, name))
+            p = run_predictions(model, df, args.cache, fn, behavior=b).argmax(1)
             result["robustness"][name] = f1_score(y, p, average="macro", labels=list(range(len(CLASSES))))
             print(f"robustness {name}: macro-F1 {result['robustness'][name]:.4f}", flush=True)
 

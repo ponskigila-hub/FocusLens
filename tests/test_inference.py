@@ -35,3 +35,10 @@ def test_tracker_keeps_ids_and_buffers_at_interval():
     assert set(tr.tracks) == {0}
     (new,) = tr.update([face(900, 300)], [crop], t=CROP_INTERVAL + 1.6)
     assert new["id"] == 2
+
+
+def test_tracker_collects_behavior_at_its_own_rate():
+    tr, crop = FaceTracker(), np.zeros((112, 112, 3), np.uint8)
+    for i in range(31):  # 1 detik pada 30 FPS
+        (a,) = tr.update([face(0, 0)], [crop], t=i / 30, describe=lambda box: np.zeros(3))
+    assert len(a["crops"]) == 2 and 5 <= len(a["behavior"]) <= 6

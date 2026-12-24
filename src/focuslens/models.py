@@ -75,6 +75,41 @@ class FocusNet(nn.Module):
         return self.head(z)
 
 
+class Head(nn.Module):
+    """Classifier kecil di atas urutan fitur [B, T, D]."""
+
+    def __init__(self, dim: int, pool: str, hidden: int, dropout: float):
+        super().__init__()
+        self.gru = nn.GRU(dim, hidden, batch_first=True) if pool == "gru" else None
+        if pool == "mlp":
+            self.out = nn.Sequential(nn.Dropout(dropout), nn.Linear(dim, hidden), nn.ReLU(), nn.Dropout(dropout),
+                                     nn.Linear(hidden, len(CLASSES)))
+        else:
+            self.out = nn.Sequential(nn.Dropout(dropout), nn.Linear(hidden if self.gru else dim, len(CLASSES)))
+
+    def forward(self, z):
+        return self.out(self.gru(z)[1][-1] if self.gru else z.mean(1))
+
+
+class FusionNet(nn.Module):
+    """E6: rata-rata embedding MobileNetV3 beku digabung statistik perilaku wajah [B, BEHAVIOR]."""
+    BEHAVIOR = 291
+
+    def __init__(self, pool: str = "mean", hidden: int = 32, dropout: float = 0.5, pretrained: bool = True):
+        super().__init__()
+        self.encoder = PretrainedCNN("mobilenet_v3_small", pretrained=pretrained)
+        self.encoder.requires_grad_(False)
+        dim = self.encoder.out_dim + self.BEHAVIOR
+        self.register_buffer("mu", torch.zeros(dim))
+        self.register_buffer("sd", torch.ones(dim))
+        self.head = Head(dim, pool, hidden, dropout)
+
+    def forward(self, x: torch.Tensor, behavior: torch.Tensor) -> torch.Tensor:
+        b, t = x.shape[:2]
+        z = torch.cat([self.encoder(x.flatten(0, 1)).view(b, t, -1).mean(1), behavior], 1)
+        return self.head(((z - self.mu) / self.sd)[:, None])
+
+
 def count_params(model: nn.Module) -> tuple[int, int]:
     total = sum(p.numel() for p in model.parameters())
     return total, sum(p.numel() for p in model.parameters() if p.requires_grad)

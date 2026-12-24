@@ -25,7 +25,13 @@ EXPERIMENTS = {
     "E1": dict(backbone="mobilenet_v3_small", temporal="mean", class_weight=False, augment=False),
     "E2": dict(backbone="mobilenet_v3_small", temporal="gru", class_weight=False, augment=False),
     "E3": dict(backbone="mobilenet_v3_small", temporal="gru", class_weight=True, augment=True),
+    # ablasi E3: class weight dan augmentasi diuji terpisah, masing-masing satu perubahan dari E2
+    "E3a": dict(backbone="mobilenet_v3_small", temporal="gru", class_weight=True, augment=False),
+    "E3b": dict(backbone="mobilenet_v3_small", temporal="gru", class_weight=False, augment=True),
     "E4": dict(backbone="efficientnet_b0", temporal="gru", class_weight=True, augment=True),
+    # E3 tanpa GRU, regularisasi lebih kuat, bobot kelas diredam
+    "E5": dict(backbone="mobilenet_v3_small", temporal="mean", class_weight="sqrt", augment=True,
+               dropout=0.5, weight_decay=0.05, label_smoothing=0.1),
 }
 
 
@@ -94,21 +100,23 @@ def main() -> None:
     train_dl = DataLoader(train_ds, shuffle=True, drop_last=True, **kw)
     val_dl = DataLoader(val_ds, shuffle=False, **kw)
 
-    model = FocusNet(cfg["backbone"], cfg["temporal"]).to(device)
+    model = FocusNet(cfg["backbone"], cfg["temporal"], dropout=cfg.get("dropout", 0.2)).to(device)
     backbone = [p for p in model.encoder.parameters() if p.requires_grad]
     rest = [p for n, p in model.named_parameters() if p.requires_grad and not n.startswith("encoder.")]
     # CNN dari nol dilatih penuh dengan LR utama; backbone pretrained memakai LR kecil.
     groups = ([{"params": backbone + rest, "lr": args.lr}] if cfg["backbone"] == "scratch"
               else [{"params": backbone, "lr": args.backbone_lr}, {"params": rest, "lr": args.lr}])
-    optimizer = torch.optim.AdamW(groups, weight_decay=1e-4)
+    optimizer = torch.optim.AdamW(groups, weight_decay=cfg.get("weight_decay", 1e-4))
     weight = class_weights(train_ds.labels).to(device) if cfg["class_weight"] else None
-    loss_fn = nn.CrossEntropyLoss(weight=weight)
+    if cfg["class_weight"] == "sqrt":
+        weight = weight.sqrt()
+    loss_fn = nn.CrossEntropyLoss(weight=weight, label_smoothing=cfg.get("label_smoothing", 0.0))
     scaler = torch.amp.GradScaler() if device.type == "cuda" else None
 
     total, trainable = count_params(model)
     config = {**vars(args), **cfg, "manifest": str(args.manifest), "cache": str(args.cache), "out": str(args.out),
               "device": torch.cuda.get_device_name() if device.type == "cuda" else platform.processor(),
-              "torch": torch.__version__, "params_total": total, "params_trainable": trainable,
+              "torch": str(torch.__version__), "params_total": total, "params_trainable": trainable,
               "train_clips": len(train_ds), "val_clips": len(val_ds),
               "train_classes": dict(Counter(CLASSES[i] for i in train_ds.labels)),
               "class_weights": weight.tolist() if weight is not None else None}

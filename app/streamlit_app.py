@@ -15,8 +15,9 @@ import pandas as pd
 import streamlit as st
 from streamlit_webrtc import webrtc_streamer
 
-from focuslens.inference import CROP_INTERVAL, FRAMES, FaceTracker, load_model, predict
+from focuslens.inference import CROP_INTERVAL, FRAMES, STEP_INTERVAL, STEPS, FaceTracker, load_model, predict
 from focuslens.labels import CLASSES
+from focuslens.landmarks import DIM, LANDMARKER, FaceDescriber, summarize
 from focuslens.preprocess import DETECTOR, FaceCropper, crop
 
 UPDATE_EVERY = 2.0  # detik antar-prediksi per wajah setelah buffer penuh
@@ -49,11 +50,20 @@ def get_model(path: str):
 
 
 @st.cache_resource
+def get_describer():
+    return FaceDescriber(LANDMARKER)
+
+
+@st.cache_resource
 def get_cropper():
     return FaceCropper(DETECTOR)
 
 
 model, cfg = get_model(str(ckpt))
+fusion = bool(cfg.get("behavior"))  # E6 juga membaca mata, ekspresi, dan gerak kepala
+if fusion and not LANDMARKER.exists():
+    st.error(f"Model landmark tidak ditemukan: `{LANDMARKER}`. Lihat README bagian Preprocessing.")
+    st.stop()
 st.sidebar.markdown(f"**Model:** {cfg['exp']} · {cfg['backbone']} · {cfg['temporal']}")
 
 
@@ -65,9 +75,11 @@ def label_text(probs) -> tuple[str, str]:
 if mode == "Webcam":
     st.markdown(f"Hadap kamera. Estimasi pertama muncul setelah {FRAMES} crop terkumpul "
                 f"(±{FRAMES * CROP_INTERVAL:.0f} detik), lalu diperbarui tiap {UPDATE_EVERY:.0f} detik.")
-    if "tracker" not in st.session_state:
-        st.session_state.tracker = FaceTracker()
-    tracker, cropper, lock = st.session_state.tracker, get_cropper(), threading.Lock()
+    if st.session_state.get("ckpt") != ckpt:  # ganti model: buffer lama tidak cocok
+        st.session_state.ckpt = ckpt
+        st.session_state.tracker, st.session_state.lock, st.session_state.log = FaceTracker(), threading.Lock(), []
+    tracker, lock, log = st.session_state.tracker, st.session_state.lock, st.session_state.log
+    cropper, describer = get_cropper(), get_describer() if fusion else None
 
     def callback(frame: av.VideoFrame) -> av.VideoFrame:
         img = frame.to_ndarray(format="bgr24")
@@ -75,10 +87,13 @@ if mode == "Webcam":
         t = time.monotonic()
         with lock:
             faces = cropper.detect(rgb)
-            tracks = tracker.update(faces, [crop(rgb, f["box"], 112) for f in faces], t)
+            tracks = tracker.update(faces, [crop(rgb, f["box"], 112) for f in faces], t,
+                                    (lambda box: describer(rgb, box)) if fusion else None)
             for tr in tracks:
                 if len(tr["crops"]) == FRAMES and t - tr.get("pred_t", -np.inf) >= UPDATE_EVERY:
-                    tr["probs"], tr["pred_t"] = predict(model, np.stack(tr["crops"])[None])[0], t
+                    behavior = summarize(np.stack(tr["behavior"])[None]) if fusion else None
+                    tr["probs"], tr["pred_t"] = predict(model, np.stack(tr["crops"])[None], behavior)[0], t
+                    log.append((time.strftime("%H:%M:%S"), tr["id"], *map(float, tr["probs"])))
                 x, y, w, h = tr["box"]
                 if tr["probs"] is None:
                     name, text = None, f"#{tr['id']} mengumpulkan {len(tr['crops'])}/{FRAMES}"
@@ -91,7 +106,25 @@ if mode == "Webcam":
         return av.VideoFrame.from_ndarray(img, format="bgr24")
 
     webrtc_streamer(key="focuslens", video_frame_callback=callback,
-                    media_stream_constraints={"video": True, "audio": False}, async_processing=True)
+                    media_stream_constraints={"video": {"width": 640, "height": 480}, "audio": False},
+                    async_processing=True)
+
+    @st.fragment(run_every=UPDATE_EVERY)
+    def session_summary():
+        with lock:
+            df = pd.DataFrame(list(log), columns=["waktu", "wajah", *CLASSES])
+        if df.empty:
+            return
+        st.subheader("Ringkasan sesi")
+        df["estimasi"] = [CLASSES[k] for k in df[list(CLASSES)].to_numpy().argmax(1)]
+        share = pd.crosstab(df["wajah"], df["estimasi"], normalize="index").reindex(columns=CLASSES, fill_value=0)
+        st.dataframe(share.style.format("{:.0%}"), width="stretch")
+        st.download_button("Unduh riwayat (CSV)", df.to_csv(index=False), "focuslens_sesi.csv", "text/csv")
+        if st.button("Mulai sesi baru"):
+            with lock:
+                log.clear()
+
+    session_summary()
 
 else:
     st.markdown(f"Video dianalisis per jendela {FRAMES * CROP_INTERVAL:.0f} detik (geser 5 detik) "
@@ -101,32 +134,41 @@ else:
         with tempfile.NamedTemporaryFile(suffix=Path(upload.name).suffix, delete=False) as f:
             f.write(upload.read())
         cap = cv2.VideoCapture(f.name)
-        fps = cap.get(cv2.CAP_PROP_FPS) or 30
-        cropper, samples, next_t, i = get_cropper(), [], 0.0, 0
-        with st.spinner("Mendeteksi wajah…"):
-            while cap.grab():
-                t = i / fps
-                if t >= next_t:
-                    rgb = cv2.cvtColor(cap.retrieve()[1], cv2.COLOR_BGR2RGB)
-                    faces = cropper.detect(rgb)
-                    big = max(faces, key=lambda f: f["box"][2] * f["box"][3], default=None)
-                    samples.append((t, crop(rgb, big["box"], 112) if big else None))
-                    next_t += CROP_INTERVAL
-                i += 1
-        cap.release()
-        os.unlink(f.name)
+        try:
+            fps = cap.get(cv2.CAP_PROP_FPS) or 30
+            cropper, describer = get_cropper(), get_describer() if fusion else None
+            crops, steps, i = [], [], 0  # wajah terbesar pada laju CNN dan pada laju fitur perilaku
+            with st.spinner("Menganalisis wajah…"):
+                while cap.grab():
+                    t = i / fps
+                    need_crop, need_step = t >= len(crops) * CROP_INTERVAL, fusion and t >= len(steps) * STEP_INTERVAL
+                    if need_crop or need_step:
+                        rgb = cv2.cvtColor(cap.retrieve()[1], cv2.COLOR_BGR2RGB)
+                        big = max(cropper.detect(rgb), key=lambda f: f["box"][2] * f["box"][3], default=None)
+                        if need_crop:
+                            crops.append(crop(rgb, big["box"], 112) if big else None)
+                        if need_step:
+                            steps.append(describer(rgb, big["box"]) if big else np.full(DIM, np.nan, np.float32))
+                    i += 1
+        finally:  # video pengguna selalu dihapus, juga saat gagal dibaca
+            cap.release()
+            os.unlink(f.name)
 
-        step, windows = FRAMES // 2, []
-        for s in range(0, max(len(samples) - FRAMES + 1, 0), step):
-            win = samples[s:s + FRAMES]
-            seen = [j for j, (_, c) in enumerate(win) if c is not None]
+        windows, behavior = [], []
+        for s in range(0, max(len(crops) - FRAMES + 1, 0), FRAMES // 2):
+            win = crops[s:s + FRAMES]
+            seen = [j for j, c in enumerate(win) if c is not None]
             if len(seen) >= FRAMES // 2:  # sama dengan syarat preprocessing: minimal 8 dari 16 wajah
-                clip = np.stack([win[min(seen, key=lambda k: abs(k - j))][1] for j in range(FRAMES)])
-                windows.append((win[0][0], win[-1][0], clip))
+                start = s * CROP_INTERVAL
+                clip = np.stack([win[min(seen, key=lambda k: abs(k - j))] for j in range(FRAMES)])
+                windows.append((start, start + FRAMES * CROP_INTERVAL, clip))
+                if fusion:
+                    k = round(start / STEP_INTERVAL)
+                    behavior.append(summarize(np.stack(steps[k:k + STEPS])[None])[0])
         if not windows:
             st.warning(f"Tidak ada jendela {FRAMES * CROP_INTERVAL:.0f} detik dengan wajah yang cukup terdeteksi.")
         else:
-            probs = predict(model, np.stack([w[2] for w in windows]))
+            probs = predict(model, np.stack([w[2] for w in windows]), np.stack(behavior) if fusion else None)
             df = pd.DataFrame(probs, columns=CLASSES)
             df.insert(0, "mulai (s)", [round(w[0], 1) for w in windows])
             df.insert(1, "selesai (s)", [round(w[1], 1) for w in windows])
@@ -136,7 +178,7 @@ else:
             for c, name in zip(cols, CLASSES):
                 c.metric(f"{name} (% jendela)", f"{counts.get(name, 0) / len(df):.0%}")
             if len(df) > 1:
-                st.line_chart(df.set_index("mulai (s)")[list(CLASSES)])
+                st.line_chart(df.set_index("mulai (s)")[list(CLASSES)], color=["#%02X%02X%02X" % BGR[c][::-1] for c in CLASSES])
             else:  # satu jendela: garis tidak terlihat, tampilkan probabilitas sebagai batang
                 st.bar_chart(df[list(CLASSES)].T.rename(columns={0: "probabilitas"}))
-            st.dataframe(df.style.format({c: "{:.0%}" for c in CLASSES}), use_container_width=True)
+            st.dataframe(df.style.format({c: "{:.0%}" for c in CLASSES}), width="stretch")

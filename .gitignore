@@ -1,6 +1,13 @@
+# repo ini hanya berisi source code; sisanya tetap lokal
+/.claude/
 /data/
+/docs/
 /focuslens-venv/
+/models/
+/notebooks/
+/presentation/
+/reports/
+/runs/
+*.egg-info/
 __pycache__/
 .pytest_cache/
-/models/
-/runs/
