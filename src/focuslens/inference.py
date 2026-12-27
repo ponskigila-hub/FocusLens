@@ -13,6 +13,9 @@ FRAMES = 16
 STEPS = 50
 STEP_INTERVAL = 10.0 / STEPS  # fitur perilaku E6: 5 kali per detik
 CROP_INTERVAL = 10.0 / FRAMES  # DAiSEE: 16 frame tersebar di klip 10 detik -> satu crop tiap 0,625 s
+# jendela webcam E6, ±3 detik: macro-F1 Validation 0,471, dibanding 0,495 pada 10 detik
+LIVE_CROPS, LIVE_STEPS = 5, 15
+BLINK = slice(9, 11)  # blendshape eyeBlinkLeft dan eyeBlinkRight
 
 
 def load_model(path: Path, device: str = "cpu") -> tuple[nn.Module, dict]:
@@ -59,7 +62,7 @@ class FaceTracker:
             else:
                 free.pop(tid)
             tr = self.tracks[tid]
-            tr.update(center=c, box=face["box"], last_seen=t)
+            tr.update(center=c, box=face["box"], yaw=face["yaw"], last_seen=t)
             if t - tr["last_crop"] >= CROP_INTERVAL:
                 tr["crops"].append(crop)
                 tr["last_crop"] = t
@@ -70,3 +73,15 @@ class FaceTracker:
         for tid in [tid for tid, tr in self.tracks.items() if t - tr["last_seen"] > self.max_missing]:
             del self.tracks[tid]
         return seen
+
+
+def live_signal(track: dict) -> str | None:
+    """Tanda yang terbaca langsung dari wajah, tanpa menunggu jendela model.
+
+    Peserta DAiSEE hampir selalu menghadap depan, jadi model tidak pernah belajar mengenali kepala yang menoleh."""
+    if abs(track["yaw"]) > 0.35:  # kira-kira 25 derajat; 0,4% frame Validation
+        return "Menoleh"
+    eyes = list(track["behavior"])[-3:]  # 0,6 detik, supaya kedipan biasa tidak terhitung
+    if len(eyes) == 3 and all(e[BLINK].min() > 0.5 for e in eyes):
+        return "Mata tertutup"
+    return None

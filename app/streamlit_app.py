@@ -15,18 +15,20 @@ import pandas as pd
 import streamlit as st
 from streamlit_webrtc import webrtc_streamer
 
-from focuslens.inference import CROP_INTERVAL, FRAMES, STEP_INTERVAL, STEPS, FaceTracker, load_model, predict
+from focuslens.inference import (CROP_INTERVAL, FRAMES, LIVE_CROPS, LIVE_STEPS, STEP_INTERVAL, STEPS, FaceTracker,
+                                 live_signal, load_model, predict)
 from focuslens.labels import CLASSES
 from focuslens.landmarks import DIM, LANDMARKER, FaceDescriber, summarize
 from focuslens.preprocess import DETECTOR, FaceCropper, crop
 
-UPDATE_EVERY = 2.0  # detik antar-prediksi per wajah setelah buffer penuh
+UPDATE_EVERY = 0.5  # detik antar-prediksi per wajah setelah buffer penuh
 BGR = {"Fokus": (143, 157, 42), "Bosan": (106, 196, 233), "Terdistraksi": (81, 111, 231)}
+SIGNAL_BGR = (246, 92, 139)
 
 st.set_page_config(page_title="FocusLens", layout="wide")
 st.title("FocusLens")
 st.caption("Estimasi pola visual **Fokus / Bosan / Terdistraksi** per wajah, dari model yang dilatih pada DAiSEE. "
-           "Ini estimasi dari klip ±10 detik, bukan penilaian konsentrasi atau kemampuan mahasiswa.")
+           "Ini estimasi dari klip pendek, bukan penilaian konsentrasi atau kemampuan mahasiswa.")
 
 checkpoints = sorted({*Path("models").glob("*.pt"), *Path("runs").glob("*/best.pt")}, key=str)
 default = os.environ.get("FOCUSLENS_CHECKPOINT")
@@ -73,8 +75,9 @@ def label_text(probs) -> tuple[str, str]:
 
 
 if mode == "Webcam":
-    st.markdown(f"Hadap kamera. Estimasi pertama muncul setelah {FRAMES} crop terkumpul "
-                f"(±{FRAMES * CROP_INTERVAL:.0f} detik), lalu diperbarui tiap {UPDATE_EVERY:.0f} detik.")
+    need = LIVE_CROPS if fusion else FRAMES  # jendela pendek baru diuji untuk E6
+    st.markdown(f"Hadap kamera. Estimasi model muncul setelah ±{need * CROP_INTERVAL:.0f} detik, lalu terus diperbarui. "
+                "**Menoleh**, **mata tertutup**, dan **wajah tidak terlihat** langsung ditandai.")
     if st.session_state.get("ckpt") != ckpt:  # ganti model: buffer lama tidak cocok
         st.session_state.ckpt = ckpt
         st.session_state.tracker, st.session_state.lock, st.session_state.log = FaceTracker(), threading.Lock(), []
@@ -90,34 +93,41 @@ if mode == "Webcam":
             tracks = tracker.update(faces, [crop(rgb, f["box"], 112) for f in faces], t,
                                     (lambda box: describer(rgb, box)) if fusion else None)
             for tr in tracks:
-                if len(tr["crops"]) == FRAMES and t - tr.get("pred_t", -np.inf) >= UPDATE_EVERY:
-                    behavior = summarize(np.stack(tr["behavior"])[None]) if fusion else None
-                    tr["probs"], tr["pred_t"] = predict(model, np.stack(tr["crops"])[None], behavior)[0], t
-                    log.append((time.strftime("%H:%M:%S"), tr["id"], *map(float, tr["probs"])))
+                signal = live_signal(tr) if fusion else None
+                if len(tr["crops"]) >= need and t - tr.get("pred_t", -np.inf) >= UPDATE_EVERY:
+                    behavior = summarize(np.stack(list(tr["behavior"])[-LIVE_STEPS:])[None]) if fusion else None
+                    tr["probs"], tr["pred_t"] = predict(model, np.stack(list(tr["crops"])[-need:])[None], behavior)[0], t
+                    log.append((time.strftime("%H:%M:%S"), tr["id"], *map(float, tr["probs"]), signal))
                 x, y, w, h = tr["box"]
-                if tr["probs"] is None:
-                    name, text = None, f"#{tr['id']} mengumpulkan {len(tr['crops'])}/{FRAMES}"
+                if signal:
+                    name, text = None, f"#{tr['id']} {signal}"
+                elif tr["probs"] is None:
+                    name, text = None, f"#{tr['id']} mengumpulkan {len(tr['crops'])}/{need}"
                 else:
                     name, text = label_text(tr["probs"])
                     text = f"#{tr['id']} {text}"
-                color = BGR.get(name, (200, 200, 200))
+                color = SIGNAL_BGR if signal else BGR.get(name, (200, 200, 200))
                 cv2.rectangle(img, (x, y), (x + w, y + h), color, 2)
                 cv2.putText(img, text, (x, max(20, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+            if not tracks:
+                cv2.putText(img, "Wajah tidak terlihat", (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, SIGNAL_BGR, 2)
         return av.VideoFrame.from_ndarray(img, format="bgr24")
 
     webrtc_streamer(key="focuslens", video_frame_callback=callback,
                     media_stream_constraints={"video": {"width": 640, "height": 480}, "audio": False},
                     async_processing=True)
 
-    @st.fragment(run_every=UPDATE_EVERY)
+    @st.fragment(run_every=2.0)
     def session_summary():
         with lock:
-            df = pd.DataFrame(list(log), columns=["waktu", "wajah", *CLASSES])
+            df = pd.DataFrame(list(log), columns=["waktu", "wajah", *CLASSES, "sinyal"])
         if df.empty:
             return
         st.subheader("Ringkasan sesi")
         df["estimasi"] = [CLASSES[k] for k in df[list(CLASSES)].to_numpy().argmax(1)]
-        share = pd.crosstab(df["wajah"], df["estimasi"], normalize="index").reindex(columns=CLASSES, fill_value=0)
+        status = df["sinyal"].fillna(df["estimasi"])  # saat ada sinyal, estimasi model tidak dihitung
+        share = pd.crosstab(df["wajah"], status, normalize="index")
+        share = share.reindex(columns=[*CLASSES, *(c for c in share if c not in CLASSES)], fill_value=0)
         st.dataframe(share.style.format("{:.0%}"), width="stretch")
         st.download_button("Unduh riwayat (CSV)", df.to_csv(index=False), "focuslens_sesi.csv", "text/csv")
         if st.button("Mulai sesi baru"):
